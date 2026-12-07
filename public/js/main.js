@@ -1,5 +1,4 @@
-/* DREAM ZONE — "Archivo de reliquias": visor + índice alimentados por /api/*, con capa geek
-   (registro de piezas, carrito, logros, terminal de comandos, inspección 3D, modo arcade). */
+// Tienda: visor, índice, drops, carrito, terminal, arcade, buscador, formularios y contenido de la curaduría.
 (() => {
   'use strict';
 
@@ -12,7 +11,7 @@
   const term = document.getElementById('term');
   const ICONS = new Set(['mecha', 'd20', 'book', 'pad', 'cards', 'helmet', 'cart', 'shirt', 'meeple', 'cap', 'wallet', 'bag']);
   const RARITY = ['', 'Común', 'Poco común', 'Rara', 'Épica', 'Legendaria', 'Mítica'];
-  /** Zonas del índice: las define la curaduría (nombre, color, orden; se pueden añadir y quitar). Hasta que llegan, las de partida. */
+  // Zonas del índice; la curaduría las define y hasta que llegan se usan las de partida.
   let zoneList = [
     { key: 'figuras', label: 'Figuras', color: '#3db8f5' },
     { key: 'manga', label: 'Manga', color: '#ff5c9d' },
@@ -21,57 +20,68 @@
     { key: 'mesa', label: 'Mesa', color: '#4ade80' },
     { key: 'merch', label: 'Merch', color: '#ff7849' },
   ];
-  const ZONES = Object.fromEntries(zoneList.map((z) => [z.key, z.label])); // key → nombre
-  const MAX_SLOTS = 30; // igual que MAX_LINES en api/cart.js
-  const MAX_QTY = 5; // igual que MAX_QTY_PER_ITEM en api/cart.js
+  const ZONES = Object.fromEntries(zoneList.map((z) => [z.key, z.label]));
+  const MAX_SLOTS = 30;
+  const MAX_QTY = 5;
   const HEX_RE = /^#[0-9a-f]{6}$/i;
-  /** Dentro del panel de curaduría la tienda se abre en un iframe como vista previa en vivo. */
+  // Dentro de la curaduría la tienda se abre en un iframe como vista previa en vivo.
   const PREVIEW = new URLSearchParams(window.location.search).has('preview') && window.parent !== window;
 
+  // Escapa texto para meterlo en HTML.
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => (
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
   ));
+  // Dinero en pesos con el formato de Colombia.
   const money = (cents) => {
     const whole = cents % 100 === 0;
     return `$${(cents / 100).toLocaleString('es-CO', { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: 2 })}`;
   };
   const num = (n) => Number(n).toLocaleString('en-US');
+  // Quita tildes y pasa a minúsculas.
   const fold = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  // Número de entrada de la pieza, sacado de su SKU.
   const entryNo = (p) => (p.sku || '').replace(/\D/g, '') || '—';
+  // Color de la pieza: el propio o el de su zona.
   const hexOf = (p) => {
     const n = Number.parseInt(entryNo(p), 10);
     return Number.isNaN(n) ? '' : `0x${n.toString(16).toUpperCase().padStart(4, '0')}`;
   };
+  // Desplaza la página hasta una sección.
   const goTo = (sel) => $(sel)?.scrollIntoView({ behavior: reduceMotion.matches ? 'auto' : 'smooth' });
-  /** Color propio de la pieza (si la curaduría le puso uno); si no, manda el de su zona vía CSS. */
+  // Color propio de la pieza, si la curaduría le puso uno.
   const toneOf = (p) => (HEX_RE.test(p.tone ?? '') ? p.tone : null);
 
 
-  /* ---------- Cliente de la API ---------- */
+  // Llama a la API; si no hay internet o el servidor falla, lanza un mensaje claro.
   async function api(path, { method = 'GET', body } = {}) {
-    const res = await fetch(path, {
-      method,
-      headers: body ? { 'Content-Type': 'application/json' } : undefined,
-      body: body ? JSON.stringify(body) : undefined,
-      credentials: 'same-origin',
-    });
+    let res;
+    try {
+      res = await fetch(path, {
+        method,
+        headers: body ? { 'Content-Type': 'application/json' } : undefined,
+        body: body ? JSON.stringify(body) : undefined,
+        credentials: 'same-origin',
+      });
+    } catch {
+      throw new Error('No pudimos conectar con el archivo. Revisa tu internet y vuelve a intentarlo.');
+    }
     let data = null;
     try {
       data = await res.json();
     } catch {
-      /* respuesta sin JSON */
     }
-    if (!res.ok) throw new Error(data?.error || `Error ${res.status}`);
+    if (!res.ok) throw new Error(data?.error || 'El archivo no respondió. Vuelve a intentarlo en un momento.');
     return data;
   }
 
-  /* ---------- Barra de estado (avisos en cola) ---------- */
+  // Barra de estado: avisos en cola, uno a la vez.
   const statusbar = $('#statusbar');
   const statusTag = $('#statusbar-tag');
   const statusMsg = $('#statusbar-msg');
   const queue = [];
   let showing = false;
 
+  // Muestra el siguiente aviso de la cola.
   function nextNotice() {
     const item = queue.shift();
     if (!item) {
@@ -86,65 +96,86 @@
     statusbar.classList.add('is-on');
     setTimeout(nextNotice, item.tone === 'error' ? 4200 : 2800);
   }
+  // Pone un aviso en la cola.
   function notify(msg, { tone = 'ok', tag } = {}) {
     queue.push({ msg, tone, tag });
     if (!showing) nextNotice();
   }
 
-  /* ---------- Fecha de la "edición" y atajo de la terminal según plataforma ---------- */
+  // Fecha de la edición en el pie.
   const today = $('#today');
   if (today) {
     const d = new Date();
     today.dateTime = d.toISOString().slice(0, 10);
     today.textContent = `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${String(d.getFullYear()).slice(2)}`;
   }
+  const stillBtn = $('#still-toggle');
+  // Botón del pie para pausar y reanudar las animaciones; la elección se guarda en el navegador.
+  const paintStill = () => {
+    stillBtn.textContent = document.documentElement.classList.contains('is-still') ? 'Reanudar animaciones' : 'Pausar animaciones';
+  };
+  if (stillBtn) {
+    paintStill();
+    stillBtn.addEventListener('click', () => {
+      const on = document.documentElement.classList.toggle('is-still');
+      try {
+        if (on) localStorage.setItem('dz.still', '1');
+        else localStorage.removeItem('dz.still');
+      } catch {
+      }
+      paintStill();
+    });
+  }
   const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
   $$('[data-term-key]').forEach((el) => { el.textContent = isMac ? '⌘ K' : 'Ctrl K'; });
 
-  /* ---------- Estado ---------- */
-  const PER_PAGE = 10; // piezas por página del índice
+  const PER_PAGE = 10;
+  // Estado de la tienda: piezas, zona, página, carrito, drops y pieza en el visor.
   const state = {
-    products: [], // la página del índice que se ve
+    products: [],
+    catalogFailed: false,
     page: 1,
     pages: 1,
-    matched: 0, // piezas que cumplen la zona y la búsqueda (en todas las páginas)
-    known: new Map(), // toda pieza que ya llegó de la API (de cualquier página), por id
-    allIds: new Set(), // base de los logros de vistas: las INDEX_SIZE piezas más nuevas
+    matched: 0,
+    known: new Map(),
+    allIds: new Set(),
     indexLoaded: false,
     total: 0,
-    drops: [], // drops activos (bundles), del que cierra antes al que cierra después
+    drops: [],
     dropsLoaded: false,
-    selectedId: null, // null: visor en espera · '__secret': la entrada 0000 del código Konami
-    size: new Map(), // talla elegida por pieza (las que van por tallas)
+    selectedId: null,
+    size: new Map(),
     query: '',
     owned: new Set(),
     slots: 0,
     user: null,
-    site: null, // textos y colores de la curaduría (/api/site)
+    site: null,
     counts: null,
   };
 
-  // la pieza puede estar en otra página o zona (o venir de un drop)
+  // Busca una pieza aunque esté en otra página o zona, o venga de un drop.
   const findProduct = (id) => state.products.find((p) => p.id === id)
     ?? state.known.get(id)
     ?? state.drops.flatMap((d) => d.items).find((p) => p.id === id)
     ?? null;
-  /** Drops activos que traen esta pieza. */
+  // Drops activos que traen esta pieza.
   const dropsWith = (id) => state.drops.filter((d) => d.items.some((p) => p.id === id));
-  /** «13 / 27»: su lugar en el índice filtrado, contando las páginas anteriores ('' si no está en esta página). */
+  // Lugar de la pieza en el índice filtrado, como «13 / 27».
   function positionOf(id) {
     const i = state.products.findIndex((p) => p.id === id);
     return i >= 0 ? `${pad((state.page - 1) * PER_PAGE + i + 1)} / ${pad(state.matched)}` : '';
   }
 
-  /** Rareza en cuadros: 5 para las piezas; la Mítica (6, solo la entrada secreta) suma una tecla. */
+  // Rareza en cuadros, de 1 a 5.
   const pips = (rarity) => {
     const r = Math.min(6, Math.max(1, Number(rarity) || 1));
     const cells = Array.from({ length: Math.max(5, r) }, (_, k) => `<i${k < r ? ' class="on"' : ''}></i>`).join('');
     return `<span class="pips" data-r="${r}" aria-hidden="true">${cells}</span>`;
   };
+  // Nombre de la rareza con su color.
   const rarityLabel = (r) => `<span class="rar" data-r="${r}">${RARITY[r]}</span>`;
 
+  // Etiqueta de la pieza: Nuevo, Últimas, Oferta o Agotada.
   function tagFor(p) {
     switch (p.badge) {
       case 'nuevo': return { text: 'Nuevo', tone: 'new' };
@@ -158,14 +189,14 @@
     }
   }
 
+  // Texto de existencias de la pieza.
   function stockText(p) {
     if (p.stock <= 0) return 'Agotado';
     const sizes = (p.sizes ?? []).filter((s) => s.stock > 0).length;
     return p.sizes ? `${p.stock} en stock · ${sizes} ${sizes === 1 ? 'talla' : 'tallas'}` : `${p.stock} en stock`;
   }
 
-  /** Etiqueta y estado del botón de compra para una pieza. */
-  /** Con tallas, el botón espera a que se elija una. */
+  // Etiqueta y estado del botón de compra; con tallas espera a que se elija una.
   function buyState(p) {
     if (p.stock <= 0) return { label: 'Agotado', disabled: true };
     if (!p.sizes) return { label: 'Al carrito', disabled: false };
@@ -173,7 +204,7 @@
     return size ? { label: `Al carrito · ${size}`, disabled: false } : { label: 'Elige tu talla', disabled: true };
   }
 
-  /* Drops: cuenta regresiva, ahorro y estado del botón del bundle */
+  // Drops: cuenta regresiva, ahorro y estado del botón del bundle.
   function formatRemaining(ms) {
     let t = Math.max(0, Math.floor(ms / 1000));
     const d = Math.floor(t / 86400); t %= 86400;
@@ -184,60 +215,31 @@
     const left = Date.parse(iso) - Date.now();
     return left > 0 ? formatRemaining(left) : 'cerrado';
   };
-  /** Lo que se ahorra con el bundle frente a comprar sus piezas por separado (si los precios cambiaron, puede no haber ahorro). */
+  // Lo que se ahorra con el bundle frente a comprar sus piezas por separado.
   function saving(d) {
     const cents = d.regularCents - d.priceCents;
     return cents > 0 ? { cents, pct: Math.round((cents / d.regularCents) * 100) } : null;
   }
+  // Une una lista con comas y «y».
   const listJoin = (parts) => (parts.length > 1 ? `${parts.slice(0, -1).join(', ')} y ${parts[parts.length - 1]}` : parts[0] ?? '');
-  /**
-   * Cuántos drops alcanzan: los que permite la pieza con menos existencias (4, 5 y 6 → 4), igual que dropAvailable
-   * en lib/catalog.js. Cada drop pagado descuenta una de cada pieza. `low` es esa pieza.
-   */
+  // Cuántos drops alcanzan: manda la pieza con menos existencias.
   function dropStock(d) {
     if (!d.items.length) return { left: 0, low: null };
     const low = d.items.reduce((a, b) => ((b.stock ?? 0) < (a.stock ?? 0) ? b : a));
     return { left: Math.max(0, low.stock ?? 0), low };
   }
-  /** `out`: no alcanzan las existencias de sus piezas: el botón sale en rojo. */
+  // Estado del botón de un drop; en rojo si no alcanzan las existencias.
   function dropBuyState(d, label) {
     if (Date.now() >= Date.parse(d.endsAt)) return { label: 'Drop cerrado', disabled: true };
     if (dropStock(d).left <= 0) return { label: 'Drop agotado', disabled: true, out: true };
     return { label, disabled: false };
   }
 
-  /* ---------- Logros y niveles (la lógica vive en progress.js, compartido con la credencial) ---------- */
+  // Logros y niveles: la lógica vive en progress.js.
   const progress = window.DZProgress;
   progress.configure({ preview: PREVIEW });
   const unlock = (id) => { progress.unlock(id); };
-  const fmtDay = (iso) => {
-    const d = new Date(iso);
-    return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${String(d.getFullYear()).slice(2)}`;
-  };
-
-  function renderAchievements(freshId) {
-    const s = progress.stats();
-    $('#ach-grid').innerHTML = progress.list().map((a) => {
-      const hidden = a.secret && !a.done;
-      const when = a.done ? `<span class="sr-only">Desbloqueado </span>${a.at ? fmtDay(a.at) : 'desbloqueado'}` : 'bloqueado';
-      return `
-        <li class="ach${a.done ? ' is-unlocked' : ''}${a.id === freshId ? ' is-fresh' : ''}" data-r="${a.rarity}">
-          <span class="ach__name">${hidden ? '???' : esc(a.name)}</span>
-          <span class="ach__desc mono">${hidden ? `Secreto · pista: ${esc(a.hint)}` : esc(a.desc)}</span>
-          <span class="ach__xp mono">${a.done ? '+' : ''}${hidden ? '??' : a.xp} XP</span>
-          <span class="ach__when mono">${when}</span>
-        </li>`;
-    }).join('');
-    $('#ach-count').textContent = `${pad(s.count)}/${pad(s.total)}`;
-    $('#ach-xp').textContent = `${num(s.achXp)} / ${num(s.achTotal)} XP`;
-    $('#ach-where').textContent = s.signedIn ? 'guardados en tu credencial' : 'se guardan en este navegador hasta que crees tu credencial';
-    const meter = $('#ach-meter');
-    meter.style.setProperty('--v', (s.achXp / s.achTotal).toFixed(3));
-    meter.setAttribute('aria-valuemax', String(s.achTotal));
-    meter.setAttribute('aria-valuenow', String(s.achXp));
-  }
-
-  /* Escalera de niveles: el XP de cada uno lo fija la tienda; nombres y beneficios, la curaduría. */
+  // Escalera de niveles con su XP, nombres y beneficios.
   function renderLadder() {
     const s = progress.stats();
     const mine = state.user ? s.level : 0;
@@ -256,12 +258,11 @@
     }).join('');
   }
 
-  /* ---------- Registro: sin ver · vista · en el carrito ----------
-     Lo guarda progress.js: con sesión, en la credencial (vale en cualquier dispositivo y el servidor da los
-     logros de vistas); sin sesión, en este navegador hasta entrar o registrarse. */
+  // Registro de piezas: sin ver, vista o en el carrito.
   let seenTimer = 0;
   let seenTimerId = null;
 
+  // Cuántas piezas del índice se han visto.
   function seenInCatalog() {
     if (!state.allIds.size) return progress.seenCount();
     let n = 0;
@@ -269,11 +270,12 @@
     return n;
   }
 
+  // Actualiza el contador del registro.
   function updateRegistry() {
     $('#registry').textContent = `${pad(seenInCatalog())} vistas · ${pad(state.owned.size)} en el carrito`;
   }
 
-  /** Lo registrado en el índice, el visor y el contador (también cuando llega el registro de la credencial). */
+  // Marca en el índice, el visor y el contador lo que ya se vio.
   function paintSeen() {
     $$('.row').forEach((row) => {
       const { id } = row.dataset;
@@ -286,11 +288,12 @@
     updateRegistry();
   }
 
+  // Registra una pieza como vista.
   function markSeen(id) {
-    if (state.selectedId === id) progress.markSeen(id); // Primer vistazo, Curador y Archivo completo se revisan ahí
+    if (state.selectedId === id) progress.markSeen(id);
   }
 
-  /* ---------- Visor ---------- */
+  // Visor.
   const viewer = $('#viewer');
   const stage = $('#v-stage');
   const stageIll = $('.stage__ill');
@@ -304,7 +307,7 @@
   const vImg = $('#v-img');
   const vPlates = $('#v-plates');
   const vZoom = $('#v-zoom');
-  // estado del zoom del visor (ver «Zoom del visor» más abajo); arriba para que exista antes de pintar una pieza
+  // Estado del zoom del visor.
   const ZOOM_MIN = 1.5;
   const ZOOM_MAX = 4;
   const ZOOM_START = 2.5;
@@ -314,6 +317,7 @@
 
   const entryLine = (p) => `Entrada nº ${entryNo(p)} · ${ZONES[p.category] ?? ''} · ${progress.hasSeen(p.id) ? 'registrada' : 'sin registrar'}`;
 
+  // Pinta el precio y el botón de compra de la pieza.
   function renderBuy(p) {
     const { label, disabled } = buyState(p);
     vBuy.dataset.add = p.id;
@@ -323,13 +327,14 @@
       vBuy.textContent = label;
       vBuy.disabled = disabled;
     }
-    vBuy.classList.toggle('is-out', p.stock <= 0); // agotado: en rojo
+    vBuy.classList.toggle('is-out', p.stock <= 0);
     paintSizes(p);
     paintPerk(p);
   }
 
-  /* Tallas: una casilla por talla; las agotadas se ven tachadas y no se pueden elegir */
+  // Tallas: una casilla por talla; las agotadas se ven tachadas.
   const sizeList = $('#v-size-list');
+  // Pinta las tallas de la pieza.
   function paintSizes(p) {
     const box = $('#v-sizes');
     box.hidden = !p?.sizes;
@@ -350,26 +355,26 @@
     if (!btn || btn.disabled || !p) return;
     state.size.set(p.id, btn.dataset.size);
     renderBuy(p);
-    $(`[data-size="${CSS.escape(btn.dataset.size)}"]`, sizeList)?.focus(); // el foco no se pierde al repintar
+    $(`[data-size="${CSS.escape(btn.dataset.size)}"]`, sizeList)?.focus();
   });
 
-  /* Beneficio de nivel al pagar (igual que quoteCart en lib/orders.js: se redondea al peso) */
+  // Precio con el descuento del nivel, redondeado al peso como en el servidor.
   const withPct = (cents, pct) => cents - Math.round((cents * pct) / 10000) * 100;
   const levelNow = () => progress.levelName(progress.stats().level);
-  /** Bajo el precio: lo que paga esta credencial con su nivel. */
+  // Bajo el precio: lo que paga esta credencial con su nivel.
   function paintPerk(p) {
     const el = $('#v-perk');
     const { productPct } = progress.perks();
     el.hidden = !productPct || !p || p.stock <= 0;
     if (!el.hidden) el.textContent = `Con tu nivel ${levelNow()}: ${money(withPct(p.priceCents, productPct))} al pagar (−${productPct}%)`;
   }
-  /** En un drop: lo que paga Leyenda o Mítico. */
+  // En un drop: lo que pagaría Leyenda o Mítico.
   function dropPerk(d) {
     const { dropPct } = progress.perks();
     return dropPct ? `${levelNow()}: ${money(withPct(d.priceCents, dropPct))} al pagar (−${dropPct}% más)` : '';
   }
 
-  /** En la ficha: los drops activos que traen esta pieza y lo que se ahorra llevando el bundle. */
+  // En la ficha: los drops que traen esta pieza y lo que se ahorra con el bundle.
   function renderPieceDrops(p) {
     const list = dropsWith(p.id);
     vDrop.hidden = !list.length;
@@ -389,20 +394,18 @@
     }).join('');
   }
 
+  // Efecto de escaneo al cambiar de pieza, si no se pidió reducir el movimiento.
   function scanStage() {
     if (reduceMotion.matches) return;
     stage.classList.remove('is-swap');
-    void stage.offsetWidth; // reinicia la animación de escaneo
+    void stage.offsetWidth;
     stage.classList.add('is-swap');
   }
 
-  /*
-   * Fotos: la primera es la portada; con varias aparecen las láminas 01 02 03… Cada una se muestra recortada a su
-   * contorno (js/photo.js ignora el margen transparente) dentro del marco cuadrado del visor, así todas miden lo
-   * mismo. Mientras se recorta (una vez por foto) el marco queda vacío; si llega tarde, gana la última pedida.
-   */
+  // Fotos recortadas al contorno de la pieza con js/photo.js.
   const trimmed = (url) => (window.DZPhoto ? window.DZPhoto.trimmed(url) : Promise.resolve(url));
   let plateTicket = 0;
+  // Muestra una lámina de la pieza.
   function showPlate(p, i) {
     const img = p.images[i];
     const ticket = ++plateTicket;
@@ -421,6 +424,7 @@
     });
   }
 
+  // Pinta las fotos de la pieza; con varias aparecen las láminas 01, 02, 03…
   function renderPhotos(p) {
     const images = p.images ?? [];
     stage.classList.toggle('has-photo', images.length > 0);
@@ -432,7 +436,7 @@
       .join('');
     if (images.length) {
       showPlate(p, 0);
-      images.slice(1).forEach((img) => trimmed(img.url)); // las otras láminas, listas para cuando las pidan
+      images.slice(1).forEach((img) => trimmed(img.url));
     } else {
       plateTicket += 1;
       vImg.removeAttribute('src');
@@ -447,6 +451,7 @@
     scanStage();
   });
 
+  // Pinta la ficha completa de la pieza en el visor.
   function renderViewer(p) {
     const changed = state.selectedId !== p.id;
     state.selectedId = p.id;
@@ -472,7 +477,7 @@
 
     const rarity = Math.min(5, Math.max(1, Number(p.rarity) || 1));
     const specs = [
-      ['Formato', esc(p.subtitle)],
+      ['Material', esc(p.subtitle)],
       ['Rareza', `${pips(rarity)}${rarityLabel(rarity)}`],
       ['Existencias', p.stock <= 0 ? '<span class="is-out">Agotado</span>' : esc(stockText(p))],
       ['SKU', esc(p.sku)],
@@ -487,13 +492,13 @@
     markSelected();
   }
 
-  /** Entrada 0000: la reliquia secreta del código Konami. Se queda en el visor hasta que eliges otra pieza. */
+  // Entrada 0000: la reliquia secreta del código Konami.
   function renderSecret() {
     state.selectedId = '__secret';
     $('#v-perk').hidden = true;
     $('#v-sizes').hidden = true;
     viewer.classList.remove('is-empty');
-    viewer.classList.add('is-secret'); // el visor muestra el sprite del logo en lugar de una pieza
+    viewer.classList.add('is-secret');
     delete viewer.dataset.zone;
     viewer.style.setProperty('--tone', 'var(--c-cyan)');
     setZoom(false);
@@ -510,7 +515,7 @@
     vLore.textContent = '“No está a la venta. Nunca lo estuvo. Pero ahora sabes que existe.”';
     vLore.hidden = false;
     $('#v-specs').innerHTML = [
-      ['Formato', 'Sprite · 32 × 32 píxeles'],
+      ['Material', 'Píxeles · sprite de 32 × 32'],
       ['Rareza', `${pips(6)}${rarityLabel(6)}`],
       ['Existencias', '1 de 1'],
       ['SKU', 'DZ-0000'],
@@ -526,20 +531,19 @@
     if (!desktop.matches) openSheet();
   }
 
+  // Marca en el índice la pieza que está en el visor.
   function markSelected() {
     $$('.row').forEach((row) => {
-      // en móvil no hay visor lateral: no se marca ninguna fila como activa
       if (desktop.matches && row.dataset.id === state.selectedId) row.setAttribute('aria-current', 'true');
       else row.removeAttribute('aria-current');
     });
   }
 
-  /** Lleva una pieza al visor. Solo pasa al elegirla (clic, Enter, ↑ ↓, terminal o «Ver ficha»): pasar el ratón no la cambia. */
+  // Lleva una pieza al visor; solo cambia al elegirla, no al pasar el ratón.
   function select(id, { open = false } = {}) {
     const p = findProduct(id);
     if (!p) return;
     if (p.id !== state.selectedId) renderViewer(p);
-    // se registra si te quedas mirándola; volver a elegir la misma pieza no reinicia la cuenta
     if (seenTimerId !== p.id) {
       clearTimeout(seenTimer);
       seenTimerId = p.id;
@@ -551,7 +555,7 @@
     if (open && !desktop.matches) openSheet();
   }
 
-  /* Inspección: la pieza gira siguiendo el cursor y su copia en degradado se desplaza (profundidad). */
+  // Inspección: la pieza gira siguiendo el cursor y su copia en degradado da profundidad.
   const signed = (v) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1).padStart(4, '0')}`;
   stage.addEventListener('pointermove', (e) => {
     if (zoom.on || e.pointerType !== 'mouse' || reduceMotion.matches || viewer.matches('.is-empty, .is-secret')) return;
@@ -577,13 +581,7 @@
     vRot.textContent = 'inspeccionar';
   });
 
-  /*
-   * Zoom del visor: «zoom +» (o un clic en la foto) la amplía ×2.5 dentro del visor para verla a detalle. Con ratón la
-   * lupa sigue al cursor y la rueda cambia el aumento (×1.5 a ×4); con el dedo se arrastra para recorrerla y se
-   * pellizca para acercar o alejar; con teclado (foco en el botón), las flechas la recorren y + / − cambian el
-   * aumento. Esc, el botón o un clic (o un toque sin arrastrar) salen. Cambiar de pieza o de lámina lo apaga.
-   */
-  /** La parte de la caja de la foto que ocupa la imagen (object-fit: contain), en % de la caja. */
+  // Zoom del visor: límites para que la foto no se salga del marco.
   function zoomBounds() {
     const w = vImg.offsetWidth || 1;
     const h = vImg.offsetHeight || 1;
@@ -592,8 +590,9 @@
     const y = ((h - Math.min(h, w / ratio)) / 2 / h) * 100;
     return { x0: x, x1: 100 - x, y0: y, y1: 100 - y };
   }
+  // Aplica el aumento y el punto de enfoque.
   function paintZoom() {
-    const b = zoomBounds(); // el centro del aumento nunca sale de la imagen: no se amplía el vacío
+    const b = zoomBounds();
     zoom.ox = clampTo(zoom.ox, b.x0, b.x1);
     zoom.oy = clampTo(zoom.oy, b.y0, b.y1);
     vImg.style.transformOrigin = `${zoom.ox.toFixed(2)}% ${zoom.oy.toFixed(2)}%`;
@@ -602,12 +601,13 @@
     vZoom.setAttribute('aria-pressed', String(zoom.on));
     vZoom.setAttribute('aria-label', zoom.on ? `Salir del zoom (×${zoom.scale.toFixed(1)})` : 'Ampliar la foto');
   }
-  /** Lleva el centro del aumento al punto (x, y) de la pantalla (con medidas sin transformar). */
+  // Lleva el centro del aumento a un punto de la pantalla.
   function aimZoom(x, y) {
     const s = stage.getBoundingClientRect();
     zoom.ox = ((x - s.left - vPhoto.offsetLeft - vImg.offsetLeft) / (vImg.offsetWidth || 1)) * 100;
     zoom.oy = ((y - s.top - vPhoto.offsetTop - vImg.offsetTop) / (vImg.offsetHeight || 1)) * 100;
   }
+  // Activa o quita el zoom.
   function setZoom(on, at = null) {
     const can = stage.classList.contains('has-photo') && !viewer.matches('.is-empty, .is-secret') && vImg.hasAttribute('src');
     zoom.on = Boolean(on) && can;
@@ -615,7 +615,6 @@
     zoom.pointers.clear();
     zoom.pinch = null;
     if (zoom.on) {
-      // la inclinación de «inspeccionar» se suelta mientras dura el zoom
       stage.classList.remove('is-inspecting');
       stageIll.style.transform = '';
       vPhoto.style.transform = '';
@@ -628,6 +627,7 @@
     vRot.textContent = 'inspeccionar';
     paintZoom();
   }
+  // Distancia entre dos dedos, para el zoom con pellizco.
   const spread = () => {
     const [a, b] = [...zoom.pointers.values()];
     return Math.hypot(a.x - b.x, a.y - b.y) || 1;
@@ -635,7 +635,7 @@
 
   vZoom.addEventListener('click', () => setZoom(!zoom.on));
   vPhoto.addEventListener('click', (e) => {
-    if (zoom.moved) { zoom.moved = false; return; } // fue un arrastre, no un toque
+    if (zoom.moved) { zoom.moved = false; return; }
     setZoom(!zoom.on, { x: e.clientX, y: e.clientY });
   });
   stage.addEventListener('pointerdown', (e) => {
@@ -661,7 +661,6 @@
     if (zoom.pinch && zoom.pointers.size === 2) {
       zoom.scale = clampTo(zoom.pinch.scale * (spread() / zoom.pinch.d), ZOOM_MIN, ZOOM_MAX);
     } else if (zoom.pointers.size === 1) {
-      // la imagen sigue al dedo: el centro del aumento se mueve al revés, más despacio cuanto más aumento
       const k = 100 / (zoom.scale - 1);
       zoom.ox -= ((now.x - prev.x) / (vImg.offsetWidth || 1)) * k;
       zoom.oy -= ((now.y - prev.y) / (vImg.offsetHeight || 1)) * k;
@@ -694,18 +693,55 @@
     paintZoom();
   });
 
-  /* Hoja del visor en móvil */
-  /** Elemento al que volver al cerrar un panel (nunca la terminal, que se cierra antes). */
+  // Elemento al que vuelve el foco al cerrar un panel.
   const openerFor = (fallback) => (term.contains(document.activeElement) ? fallback : document.activeElement);
 
+  const layers = [];
+  let walled = [];
+  // Deja inerte todo lo que está fuera del panel abierto, para que Tab no se salga de él.
+  function wallOff(keep) {
+    walled.forEach((el) => { el.inert = false; });
+    walled = [];
+    if (!keep) return;
+    const path = new Set();
+    keep.forEach((k) => { for (let n = k; n && n !== document.body; n = n.parentElement) path.add(n); });
+    const visit = (parent) => {
+      for (const child of parent.children) {
+        if (keep.includes(child)) continue;
+        if (path.has(child)) visit(child);
+        else if (!child.inert && !child.matches('script, style, link, template, .toasts, [role="status"]')) {
+          child.inert = true;
+          walled.push(child);
+        }
+      }
+    };
+    visit(document.body);
+  }
+  // Abre una capa: el visor, el carrito, el menú o la terminal.
+  function openLayer(...keep) {
+    const i = layers.findIndex((l) => l[0] === keep[0]);
+    if (i >= 0) layers.splice(i, 1);
+    layers.push(keep);
+    wallOff(keep);
+  }
+  // Cierra una capa y devuelve el acceso a la anterior.
+  function closeLayer(el) {
+    const i = layers.findIndex((l) => l[0] === el);
+    if (i >= 0) layers.splice(i, 1);
+    wallOff(layers[layers.length - 1]);
+  }
+
+  // Abre la hoja del visor en el celular.
   function openSheet() {
     sheetOpener = openerFor(null);
     viewer.classList.add('is-open');
     viewer.setAttribute('role', 'dialog');
     viewer.setAttribute('aria-modal', 'true');
     document.body.classList.add('is-locked');
+    openLayer(viewer);
     $('.viewer__close').focus();
   }
+  // Cierra la hoja del visor y devuelve el foco.
   function closeSheet() {
     if (!viewer.classList.contains('is-open')) return;
     setZoom(false);
@@ -713,6 +749,7 @@
     viewer.removeAttribute('role');
     viewer.removeAttribute('aria-modal');
     document.body.classList.remove('is-locked');
+    closeLayer(viewer);
     if (sheetOpener?.isConnected) sheetOpener.focus();
   }
   $('.viewer__close').addEventListener('click', closeSheet);
@@ -721,7 +758,7 @@
     markSelected();
   });
 
-  /* ---------- Índice ---------- */
+  // Índice de piezas.
   const listEl = $('#products');
   const listStatus = $('#products-status');
   const productsCount = $('#products-count');
@@ -729,9 +766,9 @@
   let catalogRequest = 0;
   let keyboardSteps = 0;
 
+  // Fila de una pieza en el índice.
   function rowHtml(p, i) {
     const soldOut = p.stock <= 0;
-    // agotada: la etiqueta roja reemplaza a la que tenga (Nuevo, Oferta…)
     const tag = soldOut ? { text: 'Agotado', tone: 'out' } : tagFor(p);
     const action = soldOut ? `${p.name}: agotado` : `Añadir ${p.name} al carrito`;
     const inDrop = dropsWith(p.id).length > 0;
@@ -754,6 +791,7 @@
       </li>`;
   }
 
+  // Mensaje del índice: cargando, vacío o error.
   function setListStatus(html, stateName) {
     listStatus.innerHTML = html;
     listStatus.hidden = !html;
@@ -761,7 +799,9 @@
     else delete listStatus.dataset.state;
   }
 
+  // Pinta las filas del índice.
   function renderList() {
+    if (state.catalogFailed) return;
     const items = state.products;
     listEl.innerHTML = items.map(rowHtml).join('');
     productsCount.textContent = `${pad(state.matched)} ${state.matched === 1 ? 'entrada' : 'entradas'}`;
@@ -773,13 +813,12 @@
     renderPager();
   }
 
-  /** Páginas del índice (solo si hay más de PER_PAGE piezas): anterior, los números (con … si son muchas) y siguiente. */
+  // Páginas del índice: anterior, números y siguiente.
   const pager = $('#pager');
-  function renderPager() {
-    const { page, pages } = state;
-    pager.hidden = pages <= 1;
+  function paintPager(el, page, pages) {
+    el.hidden = pages <= 1;
     if (pages <= 1) {
-      pager.innerHTML = '';
+      el.innerHTML = '';
       return;
     }
     const nums = [];
@@ -787,19 +826,23 @@
       if (n === 1 || n === pages || Math.abs(n - page) <= 1) nums.push(n);
       else if (nums[nums.length - 1] !== '…') nums.push('…');
     }
-    pager.innerHTML = `
+    el.innerHTML = `
       <button class="pager__step" type="button" data-page="${page - 1}"${page === 1 ? ' disabled' : ''}>← Anterior</button>
       <ol class="pager__list" role="list">${nums.map((n) => (n === '…'
         ? '<li class="pager__gap" aria-hidden="true">…</li>'
         : `<li><button class="pager__num" type="button" data-page="${n}" aria-label="Página ${n}"${n === page ? ' aria-current="page"' : ''}>${pad(n)}</button></li>`)).join('')}</ol>
       <button class="pager__step" type="button" data-page="${page + 1}"${page === pages ? ' disabled' : ''}>Siguiente →</button>`;
   }
+  const renderPager = () => paintPager(pager, state.page, state.pages);
   const currentZone = () => $('.zone[aria-pressed="true"]', zonesEl)?.dataset.filter ?? 'todo';
-  pager.addEventListener('click', (e) => {
+  pager.addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-page]');
-    if (btn && !btn.disabled) loadCatalog(currentZone(), { page: Number(btn.dataset.page), scroll: true });
+    if (!btn || btn.disabled) return;
+    await loadCatalog(currentZone(), { page: Number(btn.dataset.page), scroll: true });
+    $('#indice-title').focus({ preventScroll: true });
   });
 
+  // Cuántas piezas hay en cada zona.
   function renderCounts(counts, total) {
     state.counts = { counts, total };
     $$('[data-count]').forEach((el) => {
@@ -808,7 +851,7 @@
     });
   }
 
-  /** Una página del índice: la zona elegida, lo que dice el buscador (en todo el archivo) y el número de página. */
+  // Carga una página del índice con la zona y la búsqueda elegidas.
   async function loadCatalog(category = 'todo', { page = 1, scroll = false } = {}) {
     const request = ++catalogRequest;
     listEl.setAttribute('aria-busy', 'true');
@@ -818,7 +861,8 @@
     if (!state.indexLoaded) params.set('index', '1');
     try {
       const data = await api(`/api/catalog?${params}`);
-      if (request !== catalogRequest) return; // llegó una respuesta más nueva
+      if (request !== catalogRequest) return;
+      state.catalogFailed = false;
       state.products = data.products;
       state.page = data.page;
       state.pages = data.pages;
@@ -828,7 +872,7 @@
       if (data.index) {
         state.indexLoaded = true;
         state.allIds = new Set(data.index);
-        progress.setIndex(state.allIds); // base de Curador y Archivo completo (igual que INDEX_SIZE en el servidor)
+        progress.setIndex(state.allIds);
       }
       renderCounts(data.counts, data.total);
       renderList();
@@ -836,6 +880,7 @@
       if (scroll) goTo('#indice');
     } catch (err) {
       if (request !== catalogRequest) return;
+      state.catalogFailed = true;
       listEl.innerHTML = '';
       setListStatus(`&gt; error: ${esc(err.message)}<button class="btn" type="button" data-retry>Reintentar</button>`, 'error');
     } finally {
@@ -843,6 +888,7 @@
     }
   }
 
+  // Cambia de zona y vuelve a la primera página.
   function setZone(filter) {
     $$('.zone[data-filter]', zonesEl).forEach((z) => z.setAttribute('aria-pressed', String(z.dataset.filter === filter)));
     return loadCatalog(filter);
@@ -852,7 +898,7 @@
     if (zone) setZone(zone.dataset.filter);
   });
 
-  /** Filtros del índice: «Todo» y una pestaña por zona, en el orden de la curaduría. */
+  // Filtros del índice: «Todo» y una pestaña por zona.
   function renderZones() {
     const current = $('.zone[aria-pressed="true"]', zonesEl)?.dataset.filter ?? 'todo';
     const active = current === 'todo' || current in ZONES ? current : 'todo';
@@ -861,10 +907,10 @@
       ...zoneList.map((z) => `<button class="zone" type="button" data-filter="${esc(z.key)}" data-zone="${esc(z.key)}" aria-pressed="${active === z.key}"><span>${esc(z.label)}</span><sup data-count="${esc(z.key)}">—</sup></button>`),
     ].join('');
     if (state.counts) renderCounts(state.counts.counts, state.counts.total);
-    if (active !== current) setZone('todo'); // la zona que se estaba viendo ya no existe
+    if (active !== current) setZone('todo');
   }
 
-  /** El color de cada zona tiñe todo lo que lleva data-zone: filas, visor, filtros, drops, ladrillos del arcade. */
+  // El color de cada zona tiñe todo lo que lleva data-zone.
   function paintZoneTones() {
     let tag = $('#dz-zones');
     if (!tag) {
@@ -879,26 +925,24 @@
     if (e.target.closest('[data-retry]')) setZone($('.zone[aria-pressed="true"]')?.dataset.filter ?? 'todo');
   });
 
-  // Pasar el ratón por una fila no mueve el visor, pero deja recortada su portada para cuando hagas clic
+  // Al pasar el ratón por una fila se prepara su foto, sin mover el visor.
   listEl.addEventListener('pointerover', (e) => {
     const id = e.target.closest?.('.row')?.dataset.id;
     const url = id ? findProduct(id)?.images?.[0]?.url : null;
     if (url) trimmed(url);
   });
 
-  // El visor cambia al hacer clic (o Enter) en una fila; pasar el ratón no lo mueve, así lo que estás
-  // viendo no se pierde al cruzar el índice. En móvil el clic abre la hoja.
+  // Clic o Enter en una fila la lleva al visor; en el celular abre la hoja.
   listEl.addEventListener('click', (e) => {
     const main = e.target.closest('.row__main');
     if (main) select(main.closest('.row').dataset.id, { open: true });
-    // el «+» de una pieza con tallas abre el visor para elegirla antes de añadir
     const pick = e.target.closest('[data-pick-size]');
     if (!pick || pick.disabled) return;
     select(pick.dataset.pickSize, { open: true });
     if (!state.size.get(pick.dataset.pickSize)) notify(`Elige la talla de ${pick.dataset.name}.`, { tag: 'talla' });
     requestAnimationFrame(() => $('.size:not(:disabled)', sizeList)?.focus());
   });
-  // ↑ ↓ o j k para moverse entre filas: j sube y k baja
+  // Flechas o j y k para moverse entre filas.
   listEl.addEventListener('keydown', (e) => {
     const step = { ArrowDown: 1, k: 1, ArrowUp: -1, j: -1 }[e.key];
     if (!step || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -909,13 +953,13 @@
     if (next) {
       e.preventDefault();
       next.focus();
-      if (desktop.matches) select(next.closest('.row').dataset.id); // el visor sigue al teclado
+      if (desktop.matches) select(next.closest('.row').dataset.id);
       keyboardSteps += 1;
       if (keyboardSteps >= 5) unlock('sin-raton');
     }
   });
 
-  // el buscador mira todo el archivo (no solo esta página): pide la primera página de resultados al dejar de escribir
+  // El buscador del índice busca en todo el archivo al dejar de escribir.
   const search = $('#search');
   let searchTimer = 0;
   search.addEventListener('input', () => {
@@ -924,18 +968,23 @@
     searchTimer = setTimeout(() => loadCatalog(currentZone()), 250);
   });
 
-  /* ---------- Drops: bundles de piezas del índice con precio rebajado ---------- */
+  // Drops: bundles de piezas con precio rebajado.
   const dropsList = $('#drops-list');
   const dropsStatus = $('#drops-status');
+  const dropsPager = $('#drops-pager');
+  const DROPS_PER_PAGE = 2;
+  let dropPage = 1;
+  const dropPages = () => Math.max(1, Math.ceil(state.drops.length / DROPS_PER_PAGE));
   const noDropText = () => copy('drops.empty', 'Sin drop activo. El próximo se está cocinando.');
 
-  /** Miniatura de una pieza del bundle: su foto o su ilustración line-art. */
+  // Miniatura de una pieza del bundle: su foto o su ícono.
   function thumb(p) {
     if (p.images?.length) return `<img src="${esc(p.images[0].url)}" alt="" loading="lazy" decoding="async">`;
     const icon = ICONS.has(p.icon) ? p.icon : 'mecha';
     return `<svg class="ill" viewBox="-4 -4 128 128" aria-hidden="true"><use href="#i-${icon}" width="120" height="120"/></svg>`;
   }
 
+  // Tarjeta de un drop.
   function dropCard(d) {
     const save = saving(d);
     const { left } = dropStock(d);
@@ -969,17 +1018,20 @@
       </li>`;
   }
 
-  /** La sección Drops. */
+  // Pinta la sección Drops.
   function renderDrops() {
     const { drops } = state;
-    dropsList.innerHTML = drops.map(dropCard).join('');
+    dropPage = Math.min(dropPage, dropPages());
+    const start = (dropPage - 1) * DROPS_PER_PAGE;
+    dropsList.innerHTML = drops.slice(start, start + DROPS_PER_PAGE).map(dropCard).join('');
+    paintPager(dropsPager, dropPage, dropPages());
     dropsList.setAttribute('aria-busy', 'false');
     dropsStatus.hidden = drops.length > 0;
     delete dropsStatus.dataset.state;
     if (!drops.length) dropsStatus.innerHTML = `&gt; ${esc(noDropText())} <a class="link" href="#correo">Avísame por correo →</a>`;
   }
 
-  /** Todo lo que depende de los drops: su sección, las etiquetas del índice y la ficha abierta. */
+  // Actualiza todo lo que depende de los drops: su sección, las etiquetas del índice y la ficha abierta.
   function renderDropsUI() {
     renderDrops();
     if (listEl.getAttribute('aria-busy') === 'false') renderList();
@@ -987,6 +1039,7 @@
     if (current) renderViewer(current);
   }
 
+  // Carga los drops desde la API.
   async function loadDrops() {
     try {
       ({ drops: state.drops } = await api('/api/drops'));
@@ -996,11 +1049,18 @@
       dropsList.setAttribute('aria-busy', 'false');
       dropsStatus.hidden = false;
       dropsStatus.dataset.state = 'error';
-      dropsStatus.textContent = `> error: ${err.message}`;
+      dropsStatus.innerHTML = `&gt; error: ${esc(err.message)}<button class="btn" type="button" data-retry-drops>Reintentar</button>`;
     }
   }
+  dropsStatus.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-retry-drops]')) return;
+    delete dropsStatus.dataset.state;
+    dropsStatus.innerHTML = '&gt; buscando drops activos<span class="cursor" aria-hidden="true"></span>';
+    dropsList.setAttribute('aria-busy', 'true');
+    loadDrops();
+  });
 
-  /** Cada cuenta regresiva sabe su cierre (data-ends); cuando un drop llega a cero deja de venderse. */
+  // Cuenta regresiva de cada drop; al llegar a cero deja de venderse.
   function tickCountdown() {
     let closed = false;
     $$('[data-ends]').forEach((el) => {
@@ -1016,28 +1076,52 @@
     const piece = e.target.closest('[data-view]');
     if (piece) select(piece.dataset.view, { open: true });
   });
-  // desde la ficha: en móvil la hoja del visor se cierra para ver el drop
+  dropsPager.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-page]');
+    if (!btn || btn.disabled) return;
+    dropPage = Number(btn.dataset.page);
+    renderDrops();
+    goTo('#drops');
+    $('#drops-title').focus({ preventScroll: true });
+  });
+  // Lleva a un drop en la sección Drops.
+  function showDrop(code) {
+    const i = state.drops.findIndex((d) => d.code === code);
+    if (i < 0) return goTo('#drops');
+    const page = Math.floor(i / DROPS_PER_PAGE) + 1;
+    if (page !== dropPage) {
+      dropPage = page;
+      renderDrops();
+    }
+    const card = document.getElementById(code);
+    card.scrollIntoView({ behavior: reduceMotion.matches ? 'auto' : 'smooth', block: 'start' });
+    card.classList.remove('is-found');
+    requestAnimationFrame(() => card.classList.add('is-found'));
+    return null;
+  }
+  // Desde la ficha, el enlace a un drop cierra la hoja en el celular.
   viewer.addEventListener('click', (e) => {
     const link = e.target.closest('[data-goto-drop]');
     if (!link) return;
     closeSheet();
-    goTo(`#${link.dataset.gotoDrop}`);
+    showDrop(link.dataset.gotoDrop);
   });
 
-  /* ---------- Carrito ---------- */
+  // Carrito.
   const cartEl = $('#cart');
   const cartList = $('#cart-list');
   const cartSubtotal = $('#cart-subtotal');
   const cartBtn = $('.bar__cart');
   let cartOpener = null;
 
+  // Aviso de piezas que salieron del carrito porque ya no existen.
   const removedNote = (n) => (n === 1
     ? 'Una pieza de tu carrito ya no está en el archivo: la quitamos.'
     : `${n} piezas de tu carrito ya no están en el archivo: las quitamos.`);
 
+  // Guarda el carrito que devolvió la API y actualiza el contador.
   function applyCart(cart) {
-    if (cart.removed) notify(removedNote(cart.removed), { tag: 'retiradas' }); // piezas o drops que la curaduría borró
-    // las piezas de un bundle también cuentan como «en el carrito»
+    if (cart.removed) notify(removedNote(cart.removed), { tag: 'retiradas' });
     state.owned = new Set(cart.items.flatMap((i) => (i.drop ? (i.closed ? [] : i.includes.map((x) => x.id)) : [i.id])));
     state.slots = cart.items.length;
     $$('[data-cart-count]').forEach((el) => { el.textContent = String(cart.count); });
@@ -1053,10 +1137,9 @@
     updateRegistry();
   }
 
-  /** Bajo el subtotal: qué hace tu nivel al pagar (o qué haría tener credencial). */
+  // Bajo el subtotal: qué hace tu nivel al pagar.
   function paintCartPerk() {
     const el = $('#cart-perk');
-    // pagar exige sesión: sin ella, el botón lleva a entrar y vuelve al pago
     const pay = $('#cart-pay');
     const signedIn = Boolean(progress.currentUser());
     pay.href = signedIn ? '/pago' : '/cuenta?next=pago#entrar';
@@ -1082,10 +1165,10 @@
     el.hidden = false;
   }
 
+  // Pinta las líneas del carrito.
   function renderCart(cart) {
     cartList.innerHTML = cart.items.length
       ? cart.items.map((i) => {
-        // agotada o retirada: sale en rojo, no suma al total y solo se puede quitar
         const out = i.out === 'agotado' ? 'agotado' : i.out ? 'no disponible' : '';
         const cls = [i.drop && 'cart__drop', i.closed && 'is-closed', out && 'is-out'].filter(Boolean).join(' ');
         const controls = i.closed || out ? '' : `
@@ -1105,7 +1188,7 @@
     cartSubtotal.textContent = money(cart.subtotalCents);
   }
 
-  // − / + / Quitar: el servidor fija las unidades (y libera el apartado de un drop)
+  // Botones −, + y Quitar: el servidor fija las unidades.
   cartList.addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-step], [data-remove]');
     const li = btn?.closest('li[data-id]');
@@ -1126,7 +1209,7 @@
       }
       if (!qty) notify(`${name} salió del carrito.`, { tag: 'baja' });
       const again = $(`li[data-id="${CSS.escape(li.dataset.id)}"][data-size="${CSS.escape(li.dataset.size)}"] [data-step="${btn.dataset.step}"]`, cartList);
-      (again && !again.disabled ? again : $('.cart__close')).focus(); // el foco no se pierde al repintar
+      (again && !again.disabled ? again : $('.cart__close')).focus();
     } catch (err) {
       notify(err.message, { tone: 'error' });
       const cart = await loadCart();
@@ -1134,17 +1217,18 @@
     }
   });
 
+  // Carga el carrito desde la API.
   async function loadCart() {
     try {
       const cart = await api('/api/cart');
       applyCart(cart);
       return cart;
     } catch {
-      return null; // el contador se queda en 0; no bloquea la página
+      return null;
     }
   }
 
-  /** Quien cerró Wompi después de pagar vuelve aquí, no al recibo: si su pago ya se aprobó, se le lleva a verlo. */
+  // Quien cerró Wompi después de pagar vuelve aquí; si su pago se aprobó, se le lleva al recibo.
   async function resumePayment() {
     const last = PREVIEW ? null : progress.lastPayment();
     if (!last) return;
@@ -1153,24 +1237,27 @@
       if (order.status === 'approved') window.location.replace(last.path);
       else if (order.status !== 'pending') progress.forgetPayment(order.reference);
     } catch {
-      /* la tienda no depende de esto: lo resuelven el aviso de Wompi y la conciliación */
     }
   }
 
+  // Abre el panel del carrito.
   async function openCart() {
     cartOpener = openerFor(cartBtn);
     cartList.innerHTML = '<li class="cart__empty mono">&gt; abriendo tu carrito<span class="cursor" aria-hidden="true"></span></li>';
     cartEl.hidden = false;
     document.body.classList.add('is-locked');
-    if (!PREVIEW) $('.cart__close').focus(); // en la vista previa el foco se queda en el formulario
+    openLayer(cartEl);
+    if (!PREVIEW) $('.cart__close').focus();
     const cart = await loadCart();
     if (cart) renderCart(cart);
     else cartList.innerHTML = '<li class="cart__empty mono">No pudimos abrir tu carrito. Intenta de nuevo.</li>';
   }
+  // Cierra el panel del carrito y devuelve el foco.
   function closeCart() {
     if (cartEl.hidden) return;
     cartEl.hidden = true;
     if (!viewer.classList.contains('is-open')) document.body.classList.remove('is-locked');
+    closeLayer(cartEl);
     if (cartOpener?.isConnected && !PREVIEW) cartOpener.focus();
   }
   cartBtn.addEventListener('click', openCart);
@@ -1194,7 +1281,7 @@
     } finally {
       btn.removeAttribute('aria-busy');
       btn.disabled = false;
-      if (dropCode) renderDropsUI(); // los botones de los drops se vuelven a pintar con su estado
+      if (dropCode) renderDropsUI();
       else {
         const current = findProduct(state.selectedId);
         if (current) renderBuy(current);
@@ -1203,7 +1290,7 @@
   });
 
 
-  /* ---------- Menú móvil ---------- */
+  // Menú del celular.
   const menu = $('#menu');
   const menuBtn = $('.bar__menu');
   const setMenu = (open, restoreFocus = true) => {
@@ -1211,6 +1298,8 @@
     menuBtn.setAttribute('aria-expanded', String(open));
     menuBtn.textContent = open ? 'Cerrar' : 'Menú';
     document.body.classList.toggle('is-locked', open);
+    if (open) openLayer(menu, $('.bar'));
+    else closeLayer(menu);
     if (open) menu.querySelector('a').focus();
     else if (restoreFocus) menuBtn.focus();
   };
@@ -1218,13 +1307,13 @@
   $('.menu__close').addEventListener('click', () => setMenu(false));
   menu.addEventListener('click', (e) => { if (e.target.closest('a')) setMenu(false, false); });
 
-  /* ---------- Modo arcade ---------- */
+  // Modo arcade: cambia la apariencia de toda la tienda.
   function setArcade(on) {
     document.documentElement.classList.toggle('is-arcade', on);
     return on;
   }
 
-  /* ---------- Terminal de comandos (Ctrl/⌘ K o ":") ---------- */
+  // Terminal de comandos (Ctrl/⌘ K o «:»).
   const termInput = $('#term-input');
   const termList = $('#term-list');
   const termOut = $('#term-out');
@@ -1232,6 +1321,7 @@
   let termMatches = [];
   let termIndex = 0;
 
+  // Busca una pieza por número de entrada o por nombre.
   const findPiece = (q) => {
     const needle = fold(q.trim());
     const pool = [...state.products, ...state.known.values()];
@@ -1241,11 +1331,12 @@
 
   const SECTIONS = [
     ['indice', 'Ir al índice de piezas'], ['drops', 'Ir a los drops: bundles más baratos juntos'], ['niveles', 'Ir a los niveles de la credencial'],
-    ['logros', 'Ir a los logros'], ['encargos', 'Ir a encargos: pide una pieza que no está'], ['visita', 'Ir a Visítanos: la tienda en el mapa'],
+    ['encargos', 'Ir a encargos: pide una pieza que no está'], ['visita', 'Ir a Visítanos: la tienda en el mapa'],
     ['correo', 'Ir al correo: avisos de cada drop'], ['arcade', 'Ir al arcade: la moneda del día'],
   ];
+  // Dice si la credencial es de la curaduría.
   const termCurator = () => (progress.currentUser() ?? state.user)?.role === 'admin';
-  // `desc` puede ser una función: los ejemplos salen de las zonas y piezas que hay de verdad
+  // Comandos de la terminal; los ejemplos salen de las zonas y piezas reales.
   const COMMANDS = [
     ...SECTIONS.map(([s, desc]) => ({ cmd: `ir ${s}`, desc, run: () => goTo(`#${s}`) })),
     {
@@ -1273,7 +1364,6 @@
           if (desktop.matches) goTo('#indice');
           return null;
         }
-        // puede estar en otra página: se busca en todo el archivo
         api(`/api/catalog?limit=1&q=${encodeURIComponent(q)}`)
           .then(({ products: [found] }) => {
             if (!found) {
@@ -1313,10 +1403,11 @@
       run: () => { termInput.value = ''; renderTerm(); return { keep: true, out: `${available().length} comandos · ↑ ↓ elegir · Tab completar · Enter ejecutar.` }; },
     },
   ];
-  /** Los comandos de la curaduría solo se ven con una credencial de la curaduría. */
+  // Los comandos de la curaduría solo se ven con una credencial de la curaduría.
   const available = () => COMMANDS.filter((c) => !c.admin || termCurator());
   const descOf = (c) => (typeof c.desc === 'function' ? c.desc() : c.desc);
 
+  // Comandos que coinciden con lo escrito.
   function matchCommands(value) {
     const v = fold(value.trim());
     if (!v) return available();
@@ -1327,6 +1418,7 @@
     });
   }
 
+  // Pinta las sugerencias de la terminal.
   function renderTerm() {
     termMatches = matchCommands(termInput.value);
     termIndex = Math.min(termIndex, Math.max(0, termMatches.length - 1));
@@ -1338,16 +1430,17 @@
     termList.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
   }
 
+  // Escribe una línea en la terminal.
   function termPrint(text, isError = false) {
     termOut.textContent = text ? `> ${text}` : '';
     if (isError) termOut.dataset.state = 'error';
     else delete termOut.dataset.state;
   }
 
+  // Ejecuta un comando escrito.
   function execute(value) {
     const raw = value.trim();
     const v = fold(raw);
-    // comando con argumento escrito completo: "buscar mecha", "ver 0412"
     const withArg = available().find((c) => c.arg && v.startsWith(`${fold(c.cmd)} `) && raw.length > c.cmd.length + 1);
     const exact = available().find((c) => fold(c.cmd) === v);
     let command = withArg ?? exact;
@@ -1363,7 +1456,7 @@
       arg = '';
     }
     if (command.arg && !arg) {
-      termInput.value = `${command.cmd} `; // pide el argumento
+      termInput.value = `${command.cmd} `;
       renderTerm();
       termPrint(`${command.cmd} necesita ${command.arg}.`);
       return;
@@ -1379,22 +1472,26 @@
     closeTerm(false);
   }
 
+  // Abre la terminal.
   function openTerm() {
     if (!term.hidden) return;
     termOpener = document.activeElement;
     if (!menu.hidden) setMenu(false, false);
     term.hidden = false;
     document.body.classList.add('is-locked');
+    openLayer(term);
     termInput.value = '';
     termIndex = 0;
     termPrint('');
     renderTerm();
     termInput.focus();
   }
+  // Cierra la terminal.
   function closeTerm(restoreFocus = true) {
     if (term.hidden) return;
     term.hidden = true;
     if (cartEl.hidden && !viewer.classList.contains('is-open')) document.body.classList.remove('is-locked');
+    closeLayer(term);
     if (restoreFocus && termOpener?.isConnected) termOpener.focus();
   }
 
@@ -1436,9 +1533,10 @@
     }
   });
 
-  /* ---------- Código Konami ---------- */
+  // Código Konami: ↑ ↑ ↓ ↓ ← → ← → B A.
   const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
   let konamiPos = 0;
+  // Revisa si se completó el código Konami.
   function konami() {
     setArcade(true);
     renderSecret();
@@ -1447,9 +1545,7 @@
     unlock('viejo-truco');
   }
 
-  /* ---------- Arcade: Breakout, Snake y Pac-Man con una moneda al día ---------- */
-  // El XP de cada juego usa los mismos números que ARCADE_GAMES en lib/achievements.js.
-  // Los juegos se dibujan en una pantalla de 192 × 126 píxeles de arcade que se amplía sin suavizar.
+  // Arcade: Breakout, Snake y Pac-Man con una moneda al día; el XP usa los mismos números que el servidor.
   (() => {
     const canvas = $('#arcade-canvas');
     if (!canvas) return;
@@ -1468,25 +1564,22 @@
     const note = $('#arcade-note');
     const pickEl = $('#arcade-games');
     const rulesEl = $('#arcade-rules');
-    const LOCAL_KEY = 'dz.arcade'; // sin sesión: el día en que se usó la moneda en este navegador
-    const GAME_KEY = 'dz.arcade.game'; // el último juego elegido
+    const LOCAL_KEY = 'dz.arcade';
+    const GAME_KEY = 'dz.arcade.game';
     const DIRS = { up: { x: 0, y: -1 }, down: { x: 0, y: 1 }, left: { x: -1, y: 0 }, right: { x: 1, y: 0 } };
     const rand = (n) => Math.floor(Math.random() * n);
     const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-    /** Los colores de las zonas, en su orden: tiñen ladrillos, manzanas y fantasmas. */
+    // Paleta de colores del juego según las zonas.
     function palette() {
       const colors = zoneList.map((z) => z.color).filter((c) => HEX_RE.test(c ?? ''));
       return colors.length ? colors : ['#3db8f5', '#ff5c9d', '#ffb238', '#a78bfa', '#4ade80'];
     }
-    /** Un rectángulo en píxeles enteros (nada cae entre dos píxeles). */
+    // Pinta un rectángulo de píxeles.
     function px(x, y, w, h, color) {
       ctx.fillStyle = color;
       ctx.fillRect(Math.round(x), Math.round(y), w, h);
     }
-    /**
-     * Sprite en pixel art: cada carácter es un color de `colors` (los que no están, transparentes).
-     * `flip`: espejo horizontal · `turn`: 1 gira 90° a la derecha, 3 a la izquierda (sprites cuadrados).
-     */
+    // Pinta un sprite de pixel art, con giro o volteo.
     function sprite(rows, x, y, colors, { flip = false, turn = 0 } = {}) {
       const n = rows.length;
       const m = rows[0].length;
@@ -1506,20 +1599,14 @@
       }
     }
 
-    /*
-     * Cada juego: reset() (partida nueva), respawn() (tras perder una vida), launch(), key(dir, down),
-     * update(dt, ready) → null | 'died' | 'cleared' | 'over', draw(mode) y `score` (lo que vale XP).
-     * `aim`: la paleta sigue al puntero · `steer`: una dirección también arranca la partida.
-     */
-
-    /* ===== Breakout: la paleta, la bola y 40 ladrillos ===== */
+    // Breakout: rompe los ladrillos con la bola.
     function breakout() {
       const COLS = 8;
       const ROWS = 5;
       const BRICK = { w: 20, h: 6, gap: 2, side: 9, top: 10 };
       const PAD = { w: 28, h: 3, y: H - 10 };
       const BALL = 3;
-      const SPEED = { ball: 100, max: 180, paddle: 168 }; // píxeles por segundo
+      const SPEED = { ball: 100, max: 180, paddle: 168 };
       const keys = { left: false, right: false };
       let bricks = [];
       let paddle = W / 2;
@@ -1556,7 +1643,6 @@
         if (ball.x < r) { ball.x = r; ball.vx = Math.abs(ball.vx); }
         else if (ball.x > W - r) { ball.x = W - r; ball.vx = -Math.abs(ball.vx); }
         if (ball.y < r) { ball.y = r; ball.vy = Math.abs(ball.vy); }
-        // la paleta: según dónde pega, la bola sale más recta o más de lado (hasta 60°)
         if (ball.vy > 0 && ball.y + r >= PAD.y && ball.y - r <= PAD.y + PAD.h && Math.abs(ball.x - paddle) <= PAD.w / 2 + r) {
           const hit = clamp((ball.x - paddle) / (PAD.w / 2), -1, 1);
           const speed = Math.hypot(ball.vx, ball.vy);
@@ -1568,13 +1654,12 @@
           if (!b.alive || ball.x + r < b.x || ball.x - r > b.x + b.w || ball.y + r < b.y || ball.y - r > b.y + b.h) continue;
           b.alive = false;
           g.score += 1;
-          // rebota por el lado en que entró menos
           const dx = Math.min(ball.x + r - b.x, b.x + b.w - (ball.x - r));
           const dy = Math.min(ball.y + r - b.y, b.y + b.h - (ball.y - r));
           if (dx < dy) ball.vx = -ball.vx;
           else ball.vy = -ball.vy;
           const speed = Math.hypot(ball.vx, ball.vy);
-          const faster = Math.min(SPEED.max, speed * 1.025) / speed; // cada ladrillo la acelera un poco
+          const faster = Math.min(SPEED.max, speed * 1.025) / speed;
           ball.vx *= faster;
           ball.vy *= faster;
           return g.score === g.total ? 'cleared' : null;
@@ -1590,7 +1675,6 @@
           ball.x = paddle;
           return null;
         }
-        // en pasos cortos para que la bola rápida no atraviese los ladrillos
         const steps = Math.max(1, Math.ceil(Math.hypot(ball.vx, ball.vy) * dt));
         for (let i = 0; i < steps; i += 1) {
           const result = step(dt / steps);
@@ -1603,7 +1687,7 @@
         bricks.forEach((b) => {
           if (!b.alive) return;
           px(b.x, b.y, b.w, b.h, b.color);
-          px(b.x, b.y, b.w, 1, 'rgba(255, 255, 255, .4)'); // luz arriba y sombra abajo, como un sprite
+          px(b.x, b.y, b.w, 1, 'rgba(255, 255, 255, .4)');
           px(b.x, b.y + b.h - 1, b.w, 1, 'rgba(0, 0, 0, .35)');
         });
         if (mode === 'idle') return;
@@ -1611,13 +1695,12 @@
         px(left, PAD.y, PAD.w, PAD.h, '#ededeb');
         px(left, PAD.y + PAD.h - 1, PAD.w, 1, '#2e9bda');
         if (mode !== 'over') {
-          px(ball.x - 1.5, ball.y - 0.5, 3, 1, '#ffffff'); // bola en cruz, como en las máquinas de antes
+          px(ball.x - 1.5, ball.y - 0.5, 3, 1, '#ffffff');
           px(ball.x - 0.5, ball.y - 1.5, 1, 3, '#ffffff');
         }
       };
       return g;
     }
-    /* ===== Snake: crece con cada manzana; los bordes y su propia cola terminan la partida ===== */
     const APPLE = [
       '...s..',
       '.aaaa.',
@@ -1626,10 +1709,11 @@
       'aaaaaa',
       '.aaaa.',
     ];
+    // Snake: come y crece sin chocar.
     function snake() {
-      const C = 6; // una casilla: 6 × 6 píxeles
-      const COLS = W / C; // 32
-      const ROWS = H / C; // 21
+      const C = 6;
+      const COLS = W / C;
+      const ROWS = H / C;
       let body = [];
       let dir = DIRS.right;
       let queue = [];
@@ -1660,20 +1744,20 @@
         const d = DIRS[k];
         if (!down || !d || queue.length > 2) return;
         const prev = queue[queue.length - 1] ?? dir;
-        if (d === prev || (d.x === -prev.x && d.y === -prev.y)) return; // no hay media vuelta
+        if (d === prev || (d.x === -prev.x && d.y === -prev.y)) return;
         queue.push(d);
       };
       g.update = (dt, ready) => {
         if (ready) return null;
         timer += dt;
-        const every = Math.max(0.07, 0.14 - g.score * 0.002); // cada manzana lo acelera un poco
+        const every = Math.max(0.07, 0.14 - g.score * 0.002);
         while (timer >= every) {
           timer -= every;
           if (queue.length) dir = queue.shift();
           const head = { x: body[0].x + dir.x, y: body[0].y + dir.y };
           if (head.x < 0 || head.y < 0 || head.x >= COLS || head.y >= ROWS) return 'over';
           const eats = apple && head.x === apple.x && head.y === apple.y;
-          const solid = eats ? body : body.slice(0, -1); // la cola se aparta, salvo cuando crece
+          const solid = eats ? body : body.slice(0, -1);
           if (solid.some((s) => s.x === head.x && s.y === head.y)) return 'over';
           body.unshift(head);
           if (eats) {
@@ -1686,8 +1770,6 @@
       };
       g.draw = () => {
         if (apple) sprite(APPLE, apple.x * C, apple.y * C, { a: colors[g.score % colors.length], h: '#ffffff', s: '#4ade80' });
-        // cada tramo es un bloque de 5 × 5 con 1 píxel de separación
-        // verde: la cabeza más clara y el cuerpo en dos tonos que se alternan
         body.forEach((s, i) => px(s.x * C, s.y * C, C - 1, C - 1, i === 0 ? '#86efac' : i % 2 ? '#22c55e' : '#16a34a'));
         const hx = body[0].x * C;
         const hy = body[0].y * C;
@@ -1698,7 +1780,6 @@
       };
       return g;
     }
-    /* ===== Pac-Man: 251 puntos en este laberinto, 4 fantasmas y los puntos grandes que los asustan ===== */
     const MAZE = [
       '############################',
       '#............##............#',
@@ -1710,7 +1791,7 @@
       '######.#####.##.#####.######',
       '######.##..........##.######',
       '######.##.###--###.##.######',
-      '..........#GGGGGG#..........', // el túnel: se sale por un lado y se entra por el otro
+      '..........#GGGGGG#..........',
       '######.##.########.##.######',
       '######.##....P.....##.######',
       '######.##.########.##.######',
@@ -1722,38 +1803,38 @@
       '#..........................#',
       '############################',
     ];
-    /* Sprites de 7 × 7 mirando a la derecha (se giran y se reflejan para las otras direcciones) */
     const PAC = [
-      ['..###..', '.#####.', '#######', '#######', '#######', '.#####.', '..###..'], // boca cerrada
-      ['..###..', '.#####.', '#####..', '####...', '#####..', '.#####.', '..###..'], // entreabierta
-      ['..###..', '.####..', '####...', '###....', '####...', '.####..', '..###..'], // abierta
+      ['..###..', '.#####.', '#######', '#######', '#######', '.#####.', '..###..'],
+      ['..###..', '.#####.', '#####..', '####...', '#####..', '.#####.', '..###..'],
+      ['..###..', '.####..', '####...', '###....', '####...', '.####..', '..###..'],
     ];
     const GHOST = [
       ['..###..', '.#####.', '#ww#ww#', '#ww#ww#', '#######', '#######', '#.#.#.#'],
-      ['..###..', '.#####.', '#ww#ww#', '#ww#ww#', '#######', '#######', '.#.#.#.'], // los pies se mueven
+      ['..###..', '.#####.', '#ww#ww#', '#ww#ww#', '#######', '#######', '.#.#.#.'],
     ];
     const SCARED = [
       ['..###..', '.#####.', '#######', '#f###f#', '#######', '#f#f#f#', '#.#.#.#'],
       ['..###..', '.#####.', '#######', '#f###f#', '#######', '#f#f#f#', '.#.#.#.'],
     ];
     const WALL = '#2e9bda';
+    // Pac-Man: come los puntos y esquiva a los fantasmas.
     function pacman() {
-      const T = 6; // una casilla: 6 × 6 píxeles
-      const COLS = MAZE[0].length; // 28
-      const ROWS = MAZE.length; // 21
+      const T = 6;
+      const COLS = MAZE[0].length;
+      const ROWS = MAZE.length;
       const OX = (W - COLS * T) / 2;
-      const SPEED = { pac: 6, ghost: 5.1, scared: 3.2 }; // casillas por segundo
-      const REACH = 0.95; // a esta distancia (en casillas) Pac-Man toca a un fantasma
+      const SPEED = { pac: 6, ghost: 5.1, scared: 3.2 };
+      const REACH = 0.95;
       const CORNERS = [{ x: COLS - 2, y: 0 }, { x: 1, y: 0 }, { x: COLS - 2, y: ROWS }, { x: 1, y: ROWS }];
       const pal = palette();
       const ghostColors = [0, 1, 2, 3].map((i) => pal[i] ?? ['#ff5c5c', '#ff9de2', '#5bd3ff', '#ffb238'][i]);
       const g = { score: 0, total: 0, steer: true };
-      let dots = new Map(); // "x,y" → 'dot' | 'power'
+      let dots = new Map();
       let pac = null;
       let ghosts = [];
       let fright = 0;
       let clock = 0;
-      let layer = null; // el laberinto, pintado una sola vez
+      let layer = null;
       let start = { x: 13, y: 12 };
       MAZE.forEach((row, y) => { const x = row.indexOf('P'); if (x >= 0) start = { x, y }; });
 
@@ -1761,7 +1842,6 @@
       const opposite = (a, b) => Boolean(a && b) && a.x === -b.x && a.y === -b.y;
       const spot = (e) => ({ x: e.x + (e.dir ? e.dir.x * e.prog : 0), y: e.y + (e.dir ? e.dir.y * e.prog : 0) });
 
-      /** Las paredes como en las máquinas de antes: un contorno de 1 píxel a 1 píxel de cada pasillo. */
       function paintLayer() {
         layer = document.createElement('canvas');
         layer.width = W;
@@ -1773,7 +1853,7 @@
           for (let x = 0; x < COLS; x += 1) {
             const X = OX + x * T;
             const Y = y * T;
-            if (MAZE[y][x] === '-') { // la puerta de la casa de los fantasmas
+            if (MAZE[y][x] === '-') {
               l.fillStyle = '#ff9de2';
               l.fillRect(X, Y + 2, T, 1);
               continue;
@@ -1788,7 +1868,6 @@
             if (open(x, y + 1)) l.fillRect(x0, Y + T - 2, x1 - x0 + 1, 1);
             if (open(x - 1, y)) l.fillRect(X + 1, y0, 1, y1 - y0 + 1);
             if (open(x + 1, y)) l.fillRect(X + T - 2, y0, 1, y1 - y0 + 1);
-            // esquinas hacia adentro: pasillo en diagonal y pared a los dos lados
             if (!open(x, y - 1) && !open(x - 1, y) && open(x - 1, y - 1)) { l.fillRect(X, Y + 1, 2, 1); l.fillRect(X + 1, Y, 1, 1); }
             if (!open(x, y - 1) && !open(x + 1, y) && open(x + 1, y - 1)) { l.fillRect(X + T - 2, Y + 1, 2, 1); l.fillRect(X + T - 2, Y, 1, 1); }
             if (!open(x, y + 1) && !open(x - 1, y) && open(x - 1, y + 1)) { l.fillRect(X, Y + T - 2, 2, 1); l.fillRect(X + 1, Y + T - 1, 1, 1); }
@@ -1797,7 +1876,6 @@
         }
       }
 
-      /** Pac-Man al inicio y los fantasmas en su casa, saliendo de a uno. */
       function spawn() {
         pac = { x: start.x, y: start.y, dir: null, next: DIRS.left, prog: 0 };
         ghosts = ghostColors.map((color, i) => ({ color, i, home: true, releaseAt: clock + 1 + i * 2.5, x: 12 + i, y: 10, dir: null, prog: 0, scared: false }));
@@ -1815,9 +1893,8 @@
         paintLayer();
         spawn();
       };
-      g.respawn = spawn; // los puntos comidos siguen comidos
+      g.respawn = spawn;
 
-      /** Media vuelta en mitad de un pasillo. */
       function reverse(e) {
         if (!e.dir) return;
         if (e.prog > 0) {
@@ -1833,7 +1910,6 @@
         pac.next = d;
         if (opposite(d, pac.dir)) reverse(pac);
       };
-      /** Avanza casilla a casilla: en cada centro decide si gira (`turn`) y qué pasa al llegar (`arrive`). */
       function move(e, speed, dt, turn, arrive) {
         if (!e.dir) {
           turn(e);
@@ -1856,7 +1932,6 @@
         if (e.next && !wall(e.x + e.next.x, e.y + e.next.y)) e.dir = e.next;
         if (e.dir && wall(e.x + e.dir.x, e.y + e.dir.y)) e.dir = null;
       }
-      /** Come el punto de la casilla en la que ya está más de la mitad de Pac-Man (no espera a llegar al centro). */
       function eat(e) {
         const s = spot(e);
         const key = `${(Math.round(s.x) + COLS) % COLS},${Math.round(s.y)}`;
@@ -1873,7 +1948,6 @@
           });
         }
       }
-      /** A dónde va cada fantasma: a ratos a su esquina; si no, cada uno persigue a su manera. */
       function target(gh) {
         if (clock % 22 < 6) return CORNERS[gh.i];
         const pd = pac.dir ?? { x: 0, y: 0 };
@@ -1920,14 +1994,13 @@
           const p = spot(pac);
           const q = spot(gh);
           if (Math.hypot(p.x - q.x, p.y - q.y) < REACH) {
-            if (gh.scared) sendHome(gh, 4); // asustado: vuelve a su casa un rato
+            if (gh.scared) sendHome(gh, 4);
             else return 'died';
           }
         }
         return null;
       };
 
-      /** Un sprite de 7 × 7 sobre su casilla (la desborda 1 píxel, como en las máquinas). */
       const at = (s) => ({ x: OX + s.x * T, y: s.y * T });
       function drawPac() {
         const frame = pac.dir ? [0, 1, 2, 1][Math.floor(clock * 16) % 4] : 1;
@@ -1939,12 +2012,12 @@
         const p = at(gh.home ? gh : spot(gh));
         const step = Math.floor(clock * 8) % 2;
         if (gh.scared) {
-          const blink = fright < 2 && Math.floor(clock * 6) % 2 === 0; // parpadea cuando se le acaba el susto
+          const blink = fright < 2 && Math.floor(clock * 6) % 2 === 0;
           sprite(SCARED[step], p.x, p.y, { '#': blink ? '#ededeb' : '#2b4bd8', f: blink ? '#ff5c5c' : '#ffb8ae' });
           return;
         }
         sprite(GHOST[step], p.x, p.y, { '#': gh.color, w: '#ffffff' });
-        const d = gh.dir ?? DIRS.down; // las pupilas miran hacia donde va
+        const d = gh.dir ?? DIRS.down;
         const ox = d.x > 0 ? 1 : 0;
         const oy = d.y < 0 ? 0 : 1;
         px(p.x + 1 + ox, p.y + 2 + oy, 1, 1, '#1b2a8a');
@@ -1958,14 +2031,14 @@
           const X = OX + x * T;
           const Y = y * T;
           if (kind === 'dot') px(X + 2, Y + 2, 2, 2, '#ffd27a');
-          else if (pulse) { // punto grande: 4 × 4 con las esquinas recortadas
+          else if (pulse) {
             px(X + 1, Y + 2, 4, 2, '#ffb238');
             px(X + 2, Y + 1, 2, 4, '#ffb238');
           }
         });
         ctx.save();
         ctx.beginPath();
-        ctx.rect(OX, 0, COLS * T, H); // por el túnel se sale de este laberinto, no de la pantalla
+        ctx.rect(OX, 0, COLS * T, H);
         ctx.clip();
         ghosts.forEach(drawGhost);
         drawPac();
@@ -1973,7 +2046,6 @@
       };
       return g;
     }
-    /* ===== La máquina: elegir juego, moneda, marcador, controles ===== */
     const GAMES = {
       breakout: {
         name: 'Breakout', unit: 'Ladrillos', lives: 3, per: 4, make: breakout, start: 'Espacio o clic para lanzar',
@@ -1993,32 +2065,32 @@
     try {
       const saved = localStorage.getItem(GAME_KEY);
       if (Object.hasOwn(GAMES, saved ?? '')) gameId = saved;
-    } catch { /* almacenamiento bloqueado */ }
+    } catch {   }
     let game = null;
-    let mode = 'idle'; // idle · ready (espera para arrancar) · playing · over
+    let mode = 'idle';
     let lives = 0;
     let cleared = false;
-    let free = false; // partida libre de la curaduría: no suma XP
-    let earned = null; // XP que dio la última partida (lo confirma el servidor)
-    let known = false; // ya se sabe si hay sesión
-    let localDay = ''; // por si el navegador no deja guardar
+    let free = false;
+    let earned = null;
+    let known = false;
+    let localDay = '';
     let shownScore = -1;
     let last = 0;
     let raf = 0;
-    const ARCADE_XP = { step: 5, max: 50 }; // igual que ARCADE_XP_STEP y ARCADE_MAX_XP en lib/achievements.js
+    const ARCADE_XP = { step: 5, max: 50 };
     const xpFor = (score) => Math.min(ARCADE_XP.max, Math.max(1, Math.ceil((score * ARCADE_XP.step) / GAMES[gameId].per)));
 
-    /* La moneda se renueva a medianoche de Bogotá (UTC−5 todo el año, sin horario de verano) */
     const BOGOTA = -5 * 3600e3;
     const today = () => new Date(Date.now() + BOGOTA).toISOString().slice(0, 10);
     const isCurator = () => progress.currentUser()?.role === 'admin';
     const dailySpent = () => progress.currentUser()?.arcade?.day === today();
+    // Dice si ya se usó la moneda de hoy.
     function coinUsed() {
       const u = progress.currentUser();
-      if (u) return u.role !== 'admin' && dailySpent(); // la curaduría tiene monedas ilimitadas
+      if (u) return u.role !== 'admin' && dailySpent();
       try {
         if (localStorage.getItem(LOCAL_KEY) === today()) return true;
-      } catch { /* almacenamiento bloqueado */ }
+      } catch {   }
       return localDay === today();
     }
     function waitText() {
@@ -2026,7 +2098,7 @@
       return `${pad(Math.floor(ms / 3600e3))}h ${pad(Math.floor((ms % 3600e3) / 60e3))}m`;
     }
 
-    /** Pinta el juego en los 192 × 126 píxeles y los amplía por un entero, sin suavizar. */
+    // Dibuja el cuadro actual del juego.
     function draw() {
       ctx.clearRect(0, 0, W, H);
       game.draw(mode);
@@ -2034,7 +2106,7 @@
       screen.clearRect(0, 0, canvas.width, canvas.height);
       screen.drawImage(buffer, 0, 0, canvas.width, canvas.height);
     }
-    /** La pantalla real mide un múltiplo entero de 192 × 126 (al menos lo que ocupa en el monitor): los píxeles salen parejos. */
+    // Ajusta el tamaño de la pantalla del arcade.
     function fit() {
       const k = Math.max(2, Math.ceil(((canvas.clientWidth || W * 3) * (window.devicePixelRatio || 1)) / W));
       if (canvas.width === W * k) return;
@@ -2042,6 +2114,7 @@
       canvas.height = H * k;
     }
 
+    // Pinta el marcador.
     function paintHud() {
       const def = GAMES[gameId];
       $('#arcade-unit').textContent = def.unit;
@@ -2051,6 +2124,7 @@
       shownScore = game.score;
     }
 
+    // Pinta el mensaje de la pantalla: elegir juego, moneda o fin.
     function paintMsg() {
       const def = GAMES[gameId];
       msg.dataset.mode = mode;
@@ -2071,11 +2145,10 @@
       }
     }
 
-    /* Jugando, la página no se mueve: un mal deslizamiento en el móvil ya no saca la pantalla de la vista (y la moneda
-       con ella). Los paneles abiertos encima (carrito, terminal) siguen desplazándose. */
     const holdPage = (e) => { if (!e.target.closest?.('[role="dialog"]')) e.preventDefault(); };
     let held = false;
     let pageH = 0;
+    // Bloquea el scroll de la página mientras se juega en el celular.
     function holdScroll(on) {
       if (on === held) return;
       held = on;
@@ -2089,9 +2162,6 @@
         relayout.disconnect();
       }
     }
-    /* La posición de juego es siempre la misma: la pantalla entera justo bajo la barra (el CSS la limita para que quepa
-       en cualquier ventana). Se toma al insertar la moneda, aunque estuviera cortada, y se recupera si se gira el móvil
-       o si algo de más arriba termina de cargar y empuja la página. «instant»: el html desliza suave por defecto. */
     const frameScreen = (smooth) => screenEl.scrollIntoView({ block: 'start', behavior: smooth && !reduceMotion.matches ? 'smooth' : 'instant' });
     const relayout = new ResizeObserver(() => {
       const h = document.body.offsetHeight;
@@ -2100,7 +2170,7 @@
     });
     window.addEventListener('resize', () => { if (held) frameScreen(false); });
 
-    /** La ranura, el selector, las reglas y la pantalla según la moneda y la partida. */
+    // Pinta la pantalla según el estado del arcade.
     function paint() {
       const def = GAMES[gameId];
       const busy = mode === 'ready' || mode === 'playing';
@@ -2131,13 +2201,13 @@
       paintMsg();
       paintHud();
     }
-    /** Elige el juego de la próxima moneda (se ve en la pantalla de espera). */
+    // Elige un juego.
     function choose(id) {
       if (!Object.hasOwn(GAMES, id) || mode === 'ready' || mode === 'playing') return;
       gameId = id;
       try {
         localStorage.setItem(GAME_KEY, id);
-      } catch { /* almacenamiento bloqueado */ }
+      } catch {   }
       game = GAMES[id].make();
       game.reset();
       lives = GAMES[id].lives;
@@ -2148,6 +2218,7 @@
       paint();
     }
 
+    // Empieza la partida.
     function play() {
       if (mode !== 'ready') return;
       mode = 'playing';
@@ -2155,6 +2226,7 @@
       paintMsg();
     }
 
+    // Bucle del juego: avanza y dibuja en cada cuadro de animación.
     function loop() {
       cancelAnimationFrame(raf);
       last = performance.now();
@@ -2177,6 +2249,7 @@
       raf = requestAnimationFrame(frame);
     }
 
+    // Prepara una partida nueva.
     function start() {
       game = GAMES[gameId].make();
       game.reset();
@@ -2190,7 +2263,7 @@
       canvas.focus({ preventScroll: true });
     }
 
-    /** Fin de la partida: con sesión, el servidor la cierra y suma su XP (una sola vez; la partida libre no suma). */
+    // Termina la partida y guarda el puntaje y el XP.
     async function end(win) {
       mode = 'over';
       cleared = win;
@@ -2210,11 +2283,12 @@
       paint();
     }
 
+    // Gasta la moneda del día y empieza a jugar.
     async function insertCoin() {
       if (!known || mode === 'ready' || mode === 'playing' || coinUsed()) return;
       coinBtn.disabled = true;
       coinBtn.classList.remove('is-in');
-      void coinBtn.offsetWidth; // reinicia la animación de la moneda entrando
+      void coinBtn.offsetWidth;
       coinBtn.classList.add('is-in');
       try {
         if (progress.currentUser()) {
@@ -2226,7 +2300,7 @@
           localDay = today();
           try {
             localStorage.setItem(LOCAL_KEY, localDay);
-          } catch { /* modo privado: la moneda dura lo que la pestaña */ }
+          } catch {   }
         }
         unlock('primera-moneda');
         start();
@@ -2243,14 +2317,13 @@
       if (btn) choose(btn.dataset.game);
     });
 
-    /* Controles: teclado (flechas, WASD, espacio), el puntero mueve la paleta y deslizar gira */
     const KEYS = { ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ArrowUp: 'up', w: 'up', ArrowDown: 'down', s: 'down', ' ': 'action', Enter: 'action' };
     const keyOf = (e) => KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key];
     const active = () => mode === 'ready' || mode === 'playing';
     canvas.addEventListener('keydown', (e) => {
       const k = keyOf(e);
       if (!active() || !k) return;
-      e.preventDefault(); // jugando, las flechas y el espacio no mueven la página
+      e.preventDefault();
       if (k === 'action') {
         play();
         return;
@@ -2264,8 +2337,6 @@
     });
     canvas.addEventListener('blur', () => game.release?.());
 
-    // todo el marco de la pantalla (no solo el lienzo) recibe el dedo: un deslizamiento que empieza en el borde o en el
-    // marcador también juega
     let swipe = null;
     const toXY = (e) => {
       const box = canvas.getBoundingClientRect();
@@ -2274,7 +2345,7 @@
     screenEl.addEventListener('pointerdown', (e) => {
       if (!active()) return;
       const p = toXY(e);
-      if (e.pointerType !== 'mouse') screenEl.setPointerCapture?.(e.pointerId); // el dedo sigue fuera de la pantalla
+      if (e.pointerType !== 'mouse') screenEl.setPointerCapture?.(e.pointerId);
       if (game.aim) game.pointer(p.x);
       else swipe = p;
       play();
@@ -2300,7 +2371,7 @@
       known = true;
       paint();
     });
-    setInterval(() => { if (mode === 'idle' || mode === 'over') paint(); }, 30000); // la cuenta para la próxima moneda
+    setInterval(() => { if (mode === 'idle' || mode === 'over') paint(); }, 30000);
     fit();
     choose(gameId);
     new ResizeObserver(() => {
@@ -2308,25 +2379,22 @@
       draw();
     }).observe(canvas);
   })();
-  /* ---------- Buscador de la barra: piezas, drops, zonas y secciones, de lo que mejor calza a lo que menos ---------- */
-  // Prioridades: cada resultado tiene un puntaje de 0 a 100 (matchScore, igual que en lib/search.js: igual > empieza
-  // así > una palabra empieza así > lo contiene). Las piezas las ordena el servidor (nombre y SKU pesan más que zona y
-  // formato; lo agotado baja un escalón). Los grupos salen en el orden de su mejor resultado y, a igual puntaje,
-  // piezas > drops > zonas > secciones. Si nada calza, el servidor corrige la búsqueda («camsia» → «camisa»).
+  // Buscador de la barra: piezas, drops, zonas y secciones, de lo que más coincide a lo que menos.
   const bar = $('.bar');
   const seek = $('#seek');
   const seekInput = $('#seek-input');
   const seekPanel = $('#seek-panel');
   const seekList = $('#seek-list');
   const seekOpenBtn = $('[data-seek-open]');
-  /** Hasta 1279 px el buscador es un botón: al abrirlo, la barra entera se vuelve el buscador. */
+  // Hasta 1279 px el buscador es un botón; al abrirlo, la barra entera se vuelve el buscador.
   const seekNarrow = window.matchMedia('(max-width: 1279px)');
+  // Cuántos resultados de cada tipo y en qué orden.
   const SEEK_LIMITS = { pieza: 6, drop: 3, zona: 3, seccion: 3 };
   const SEEK_RANK = { pieza: 4, drop: 3, zona: 2, seccion: 1 };
   const SEEK_GROUPS = { pieza: 'Piezas', drop: 'Drops', zona: 'Zonas', seccion: 'Ir a', encargo: '¿No está en el archivo?', reciente: 'Búsquedas recientes' };
-  const RECENT_KEY = 'dz.seek.recent'; // las últimas búsquedas en este navegador
-  const seekCache = new Map(); // palabras → respuesta de /api/catalog?suggest
-  const seekFailed = new Map(); // palabras → error
+  const RECENT_KEY = 'dz.seek.recent';
+  const seekCache = new Map();
+  const seekFailed = new Map();
   let seekOptions = [];
   let seekActive = -1;
   let seekTimer = 0;
@@ -2336,7 +2404,7 @@
   const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const startsWord = (v, t) => new RegExp(`(?:^|[^a-z0-9])${reEsc(t)}`).test(v);
   const hasWord = (v, t) => (t.length < 3 ? startsWord(v, t) : v.includes(t));
-  /** Igual que matchScore en lib/search.js. */
+  // Qué tan bien coincide la búsqueda con un texto, igual que en lib/search.js.
   function matchScore(value, words) {
     const v = seekClean(value);
     const q = words.join(' ');
@@ -2350,11 +2418,11 @@
     return 0;
   }
 
-  /** El texto con lo que calza dentro de <mark> (sin importar tildes ni mayúsculas). */
+  // Resalta lo que coincide con la búsqueda, sin importar tildes ni mayúsculas.
   function marked(text, words) {
     const chars = [...String(text ?? '')];
     let flat = '';
-    const at = []; // a qué letra del original corresponde cada letra de `flat`
+    const at = [];
     chars.forEach((c, i) => {
       for (const f of fold(c)) {
         flat += f;
@@ -2377,6 +2445,7 @@
     return html;
   }
 
+  // Cuánto le queda a un drop, en corto.
   const closesIn = (iso) => {
     const min = Math.floor((Date.parse(iso) - Date.now()) / 60000);
     if (min <= 0) return 'cerrado';
@@ -2384,12 +2453,12 @@
     return min >= 60 ? `cierra en ${Math.floor(min / 60)} h ${min % 60} min` : `cierra en ${min} min`;
   };
 
-  /** Secciones y páginas: su nombre (el que puso la curaduría) y las palabras con que la gente las busca. */
+  // Secciones y páginas, con las palabras con que la gente las busca.
   const PLACES = [
     { label: () => copy('indice.title', 'Índice'), desc: () => `Las ${num(state.total)} piezas del archivo, por zona`, go: '#indice', keys: 'catalogo productos piezas archivo tienda todo' },
     { label: () => copy('drops.title', 'Drops'), desc: () => 'Bundles de piezas más baratos juntos', go: '#drops', keys: 'bundle combo kit promocion oferta descuento paquete' },
     { label: () => copy('niveles.title', 'Niveles'), desc: () => 'Programa de lealtad: cada compra suma XP y baja el precio', go: '#niveles', keys: 'nivel xp lealtad puntos descuento novato adepto leyenda mitico beneficios envio gratis' },
-    { label: () => 'Logros', desc: () => 'Lo que se desbloquea recorriendo el archivo', go: '#logros', keys: 'logro trofeo insignia medalla secreto' },
+    { label: () => 'Logros', desc: () => 'En tu credencial: lo que se desbloquea recorriendo el archivo', href: '/cuenta', keys: 'logro logros trofeo insignia medalla secreto' },
     { label: () => copy('encargos.title', 'Encargos'), desc: () => 'Pide una pieza que no está y te la buscamos', go: '#encargos', keys: 'encargo pedido especial importar conseguir buscar pieza cotizar' },
     { label: () => copy('visita.title', 'Visítanos'), desc: () => `${copy('visita.address', 'Cra. 7 #23-65')} · hoy ${todayHours()}`, go: '#visita', keys: 'tienda fisica local direccion ubicacion mapa horario abierto bogota como llegar waze recoger' },
     { label: () => copy('correo.nav', 'Correo'), desc: () => 'Te avisamos de cada drop al instante', go: '#correo', keys: 'newsletter suscribir avisos notificaciones email correo' },
@@ -2402,11 +2471,11 @@
     { label: () => 'Curaduría', desc: () => 'El panel para editar la tienda', href: '/admin', keys: 'curaduria admin administrador panel editar', admin: true },
   ];
 
-  /** Zonas, drops y secciones: se buscan aquí mismo, sin esperar al servidor. */
+  // Zonas, drops y secciones se buscan aquí mismo, sin esperar al servidor.
   function localResults(words) {
     const out = [];
     for (const z of zoneList) {
-      const score = matchScore(z.label, words) * (state.counts?.counts?.[z.key] === 0 ? 0.6 : 1); // una zona vacía no gana
+      const score = matchScore(z.label, words) * (state.counts?.counts?.[z.key] === 0 ? 0.6 : 1);
       if (score) out.push({ type: 'zona', score: Math.round(score), zone: z });
     }
     for (const d of state.drops) {
@@ -2426,7 +2495,7 @@
     return out;
   }
 
-  /** Agrupa por tipo (con su tope) y ordena los grupos por su mejor puntaje; a igual puntaje, por tipo. */
+  // Agrupa los resultados por tipo y ordena los grupos por su mejor puntaje.
   function groupResults(items) {
     const groups = new Map();
     for (const it of [...items].sort((a, b) => b.score - a.score)) {
@@ -2437,6 +2506,7 @@
     return [...groups].sort(([ta, a], [tb, b]) => b[0].score - a[0].score || SEEK_RANK[tb] - SEEK_RANK[ta]);
   }
 
+  // Últimas búsquedas guardadas en este navegador.
   function recentSearches() {
     try {
       const list = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]');
@@ -2445,15 +2515,15 @@
       return [];
     }
   }
+  // Guarda una búsqueda en el historial.
   function rememberSearch(q) {
     try {
       localStorage.setItem(RECENT_KEY, JSON.stringify([q, ...recentSearches().filter((s) => seekClean(s) !== seekClean(q))].slice(0, 5)));
     } catch {
-      /* sin almacenamiento: no se recuerda */
     }
   }
 
-  /** Cada opción: su HTML y lo que hace al elegirla. */
+  // HTML de cada opción y lo que hace al elegirla.
   function seekOption(it, words, raw) {
     const opt = (html, run, extra = '') => ({ html, run, extra });
     switch (it.type) {
@@ -2475,14 +2545,7 @@
           <span class="seek__thumb seek__thumb--drop px">${pad(d.number, 3)}</span>
           <span class="seek__main"><span class="seek__name">${marked(d.title, words)}</span><span class="seek__meta mono">Drop · ${pad(d.items.length)} piezas · ${closesIn(d.endsAt)}</span></span>
           <span class="seek__side mono">${money(d.priceCents)}</span>`,
-        () => {
-          const card = document.getElementById(d.code);
-          if (!card) return goTo('#drops');
-          card.scrollIntoView({ behavior: reduceMotion.matches ? 'auto' : 'smooth', block: 'start' });
-          card.classList.remove('is-found');
-          requestAnimationFrame(() => card.classList.add('is-found'));
-          return null;
-        });
+        () => showDrop(d.code));
       }
       case 'zona': {
         const z = it.zone;
@@ -2546,16 +2609,16 @@
     }
   }
 
+  // Pinta el panel de resultados.
   function renderSeek() {
     const raw = seekInput.value.trim().slice(0, 60);
     const words = seekWords();
     const key = words.join(' ');
     const groups = [];
     let note = '';
-    let hl = words; // lo que se resalta en cada resultado
+    let hl = words;
 
     if (!words.length) {
-      // sin texto: lo último que buscaste y las zonas, para empezar por algún lado
       const recent = recentSearches().map((text) => ({ type: 'reciente', text }));
       if (recent.length) groups.push(['reciente', recent]);
       groups.push(['zona', zoneList.map((zone) => ({ type: 'zona', zone }))]);
@@ -2573,7 +2636,6 @@
       else if (!data) note = '&gt; buscando piezas<span class="cursor" aria-hidden="true"></span>';
       else if (fixed) note = `Sin resultados para «${esc(raw)}» · mostrando <b>«${esc(data.corrected)}»</b>`;
       else if (!groups.length) note = `&gt; 0 coincidencias para «${esc(raw)}». Ni con un 20 natural.`;
-      // ninguna pieza (ni una sección: quien busca «envíos» no quiere encargar nada) → que la busquemos nosotros
       if (data && !data.matched && raw.length >= 3 && !groups.some(([type]) => type === 'seccion')) groups.push(['encargo', [{ type: 'encargo' }]]);
     }
 
@@ -2592,6 +2654,7 @@
     paintSeekActive();
   }
 
+  // Marca la opción activa al moverse con el teclado.
   function paintSeekActive() {
     $$('.seek__opt', seekList).forEach((el) => el.setAttribute('aria-selected', String(Number(el.dataset.i) === seekActive)));
     const active = seekActive >= 0 ? $(`#seek-opt-${seekActive}`) : null;
@@ -2603,7 +2666,7 @@
     }
   }
 
-  /** Lo de aquí (zonas, drops, secciones) sale al instante; las piezas, cuando responde el servidor. */
+  // Lo de aquí sale al instante; las piezas, cuando responde el servidor.
   function querySeek() {
     const key = seekWords().join(' ');
     clearTimeout(seekTimer);
@@ -2624,6 +2687,7 @@
   }
 
   const seekIsOpen = () => !seekPanel.hidden;
+  // Abre el buscador.
   function openSeek() {
     if (!menu.hidden) setMenu(false, false);
     bar.classList.add('is-seeking');
@@ -2635,6 +2699,7 @@
     seekActive = -1;
     querySeek();
   }
+  // Cierra el buscador.
   function closeSeek({ restoreFocus = false } = {}) {
     if (!seekIsOpen() && !bar.classList.contains('is-seeking')) return;
     clearTimeout(seekTimer);
@@ -2648,6 +2713,7 @@
     if (hadFocus) seekInput.blur();
     if (restoreFocus && hadFocus && seekNarrow.matches) seekOpenBtn.focus();
   }
+  // Ejecuta la opción elegida.
   function pickSeek(i) {
     const o = seekOptions[i];
     if (!o) return;
@@ -2664,7 +2730,7 @@
   });
   seekInput.addEventListener('focus', () => { if (!seekIsOpen()) openSeek(); });
   seekInput.addEventListener('input', () => {
-    if (!seekIsOpen()) return openSeek(); // escribir también abre los resultados
+    if (!seekIsOpen()) return openSeek();
     seekActive = -1;
     return querySeek();
   });
@@ -2678,10 +2744,10 @@
       paintSeekActive();
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      pickSeek(seekActive >= 0 ? seekActive : 0); // Enter sin elegir abre el mejor resultado
+      pickSeek(seekActive >= 0 ? seekActive : 0);
     }
   });
-  // el clic en una opción no le quita el foco al campo (si no, el panel se cerraría antes del clic)
+  // El clic en una opción no le quita el foco al campo.
   seekPanel.addEventListener('mousedown', (e) => e.preventDefault());
   seekList.addEventListener('click', (e) => {
     const el = e.target.closest('.seek__opt');
@@ -2693,7 +2759,7 @@
     seekActive = Number(el.dataset.i);
     paintSeekActive();
   });
-  // fuera del buscador (clic o Tab) se cierra
+  // Un clic fuera del buscador lo cierra.
   document.addEventListener('pointerdown', (e) => {
     if (seekIsOpen() && !seek.contains(e.target) && !seekOpenBtn.contains(e.target)) closeSeek();
   });
@@ -2702,7 +2768,7 @@
   });
   seekNarrow.addEventListener('change', () => closeSeek());
 
-  /* ---------- Teclado global ---------- */
+  // Teclado global: código Konami y atajos de la terminal, el buscador y Esc.
   document.addEventListener('keydown', (e) => {
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     konamiPos = key === KONAMI[konamiPos] ? konamiPos + 1 : key === KONAMI[0] ? 1 : 0;
@@ -2737,7 +2803,7 @@
     }
   });
 
-  /* ---------- Encargos ---------- */
+  // Encargos: formulario para pedir una pieza que no está en el archivo.
   const huntForm = $('#hunt-form');
   const huntLog = $('#hunt-log');
   const huntStamp = $('#hunt-stamp');
@@ -2758,7 +2824,6 @@
       piece.focus();
       return;
     }
-    // igual que whatsappNumber en api/special-orders.js: celular colombiano, con o sin +57
     if (!/^3\d{9}$/.test(phone.value.replace(/[\s().-]/g, '').replace(/^\+?57(?=3\d{9}$)/, ''))) {
       phone.setAttribute('aria-invalid', 'true');
       huntLog.textContent = 'Escribe tu WhatsApp: un celular de 10 dígitos que empiece por 3.';
@@ -2795,7 +2860,7 @@
     }
   });
 
-  /* ---------- Correo ---------- */
+  // Correo: suscripción a los avisos de drops.
   const joinForm = $('#join-form');
   const joinMsg = $('#join-msg');
   joinForm.addEventListener('submit', async (e) => {
@@ -2839,10 +2904,10 @@
     }
   });
 
-  // vuelta del enlace «darte de baja» de un correo de drops (/api/subscribe?baja=… redirige a /?baja=ok#correo)
+  // Vuelta del enlace «darte de baja» de un correo de drops.
   const baja = new URLSearchParams(window.location.search).get('baja');
   if (baja) {
-    joinMsg.removeAttribute('data-cms'); // que el texto editable de la nota no lo pise al cargar
+    joinMsg.removeAttribute('data-cms');
     joinMsg.dataset.state = 'ok';
     joinMsg.textContent = baja === 'ok'
       ? 'Listo: te diste de baja y ya no te llegarán avisos de drops. Si fue un error, vuelve a suscribirte aquí.'
@@ -2850,10 +2915,10 @@
     window.history.replaceState(null, '', `${window.location.pathname}#correo`);
   }
 
-  /* ---------- Cuenta: la barra muestra tu credencial con su nivel (y la curaduría si eres admin) ---------- */
+  // Cuenta: la barra muestra la credencial con su nivel y, si es admin, la curaduría.
   function renderAccount() {
     if (!state.user) return;
-    const user = progress.currentUser() ?? state.user; // la versión más nueva (trae apodo y color)
+    const user = progress.currentUser() ?? state.user;
     const s = progress.stats();
     const link = $('[data-account]');
     const shown = user.nickname || user.name.split(' ')[0];
@@ -2862,7 +2927,6 @@
     if (!$('.avatar', link)) {
       link.innerHTML = '<span class="avatar" aria-hidden="true"></span><span data-account-label></span><span class="bar__lv lv mono" aria-hidden="true"></span>';
     }
-    // el cuadro: color elegido en la credencial (o el del nivel), inicial del apodo y barrita de XP
     progress.paintAvatar($('.avatar', link), { name: shown, color: user.avatarColor, level: s.level, ratio: s.ratio });
     $('[data-account-label]', link).textContent = label;
     const tag = $('.bar__lv', link);
@@ -2872,6 +2936,7 @@
     link.title = `${level} · ${num(s.xp)}${s.next ? ` / ${num(s.next)}` : ''} XP`;
   }
 
+  // Nota bajo la escalera de niveles con el progreso de la credencial.
   function renderLadderNote() {
     const note = $('#ladder-note');
     const s = progress.stats();
@@ -2885,12 +2950,12 @@
     note.innerHTML = `Tu credencial: <b>${esc(progress.displayName(progress.currentUser() ?? state.user))}</b> · <span class="lv" data-lv="${s.level}">Lv ${pad(s.level)} · ${esc(progress.levelName(s.level))}</span> · ${num(s.xp)} XP. ${esc(progress.nextStep(s))} <a class="link" href="/cuenta">Ver credencial →</a>`;
   }
 
+  // Consulta la sesión y pinta la cuenta.
   async function loadAccount() {
     let user = null;
     try {
       ({ user } = await api('/api/auth/me'));
     } catch {
-      /* sin API o sin base: se queda el enlace "Entrar" y los logros siguen en el navegador */
     }
     state.user = user;
     if (user) {
@@ -2900,28 +2965,24 @@
     progress.setUser(user);
   }
 
-  // cada cambio de logros o de nivel se refleja en la cuadrícula, la escalera y la barra
-  progress.subscribe(({ fresh } = {}) => {
-    // el nivel cambia lo que se paga: precio con beneficio, drops y carrito
+  progress.subscribe(() => {
     const current = findProduct(state.selectedId);
     if (current) paintPerk(current);
     if (state.dropsLoaded) renderDrops();
     paintCartPerk();
     paintSeen();
-    renderAchievements(fresh);
     renderLadder();
     renderLadderNote();
     renderAccount();
   });
 
-  /* ---------- Visítanos: dirección, horario en vivo (hora de Bogotá) y plano ---------- */
-  /** Mismas claves que DAYS en lib/site.js, con su abreviatura, «el lunes» y el día en schema.org. */
+  // Visítanos: dirección, horario en vivo (hora de Bogotá) y plano.
   const DAYS = [
     ['lun', 'Lun', 'el lunes', 'Monday'], ['mar', 'Mar', 'el martes', 'Tuesday'], ['mie', 'Mié', 'el miércoles', 'Wednesday'],
     ['jue', 'Jue', 'el jueves', 'Thursday'], ['vie', 'Vie', 'el viernes', 'Friday'], ['sab', 'Sáb', 'el sábado', 'Saturday'],
     ['dom', 'Dom', 'el domingo', 'Sunday'],
   ];
-  /** Igual que SITE_DEFAULTS.visita en lib/site.js: rige mientras carga /api/site (o si falla). */
+  // Datos por defecto de la tienda física mientras carga la curaduría.
   const VISIT = {
     address: 'Cra. 7 #23-65',
     city: 'Bogotá, Colombia',
@@ -2929,17 +2990,14 @@
     hours: { lun: '9:00-19:00', mar: '9:00-19:00', mie: '9:00-19:00', jue: '9:00-19:00', vie: '9:00-19:00', sab: '10:00-18:00', dom: '10:00-18:00', fes: '10:00-18:00' },
   };
 
-  /*
-   * Festivos de Colombia (Ley 51 de 1983, «Ley Emiliani»): los fijos, los que se corren al lunes siguiente y los
-   * que dependen de la Pascua. Esos días la tienda usa el horario «Festivos» en lugar del de su día de la semana.
-   */
+  // Festivos de Colombia (Ley Emiliani): fijos, corridos al lunes y los que dependen de la Pascua.
   const festivosCache = new Map();
+  // Calcula los festivos de un año.
   function festivosCO(year) {
     if (festivosCache.has(year)) return festivosCache.get(year);
     const utc = (m, d) => new Date(Date.UTC(year, m - 1, d));
     const plus = (date, days) => new Date(date.getTime() + days * 864e5);
-    const nextMonday = (date) => plus(date, (8 - date.getUTCDay()) % 7); // si ya cae lunes, se queda
-    // domingo de Pascua (algoritmo de Meeus/Jones/Butcher)
+    const nextMonday = (date) => plus(date, (8 - date.getUTCDay()) % 7);
     const a = year % 19;
     const b = Math.floor(year / 100);
     const c = year % 100;
@@ -2948,24 +3006,24 @@
     const m = Math.floor((a + 11 * h + 22 * l) / 451);
     const easter = utc(Math.floor((h + l - 7 * m + 114) / 31), ((h + l - 7 * m + 114) % 31) + 1);
     const days = [
-      utc(1, 1), utc(5, 1), utc(7, 20), utc(8, 7), utc(12, 8), utc(12, 25), // fijos
-      ...[[1, 6], [3, 19], [6, 29], [8, 15], [10, 12], [11, 1], [11, 11]].map(([mm, dd]) => nextMonday(utc(mm, dd))), // al lunes
-      plus(easter, -3), plus(easter, -2), // jueves y viernes santo
-      plus(easter, 43), plus(easter, 64), plus(easter, 71), // Ascensión, Corpus Christi y Sagrado Corazón, ya en lunes
+      utc(1, 1), utc(5, 1), utc(7, 20), utc(8, 7), utc(12, 8), utc(12, 25),
+      ...[[1, 6], [3, 19], [6, 29], [8, 15], [10, 12], [11, 1], [11, 11]].map(([mm, dd]) => nextMonday(utc(mm, dd))),
+      plus(easter, -3), plus(easter, -2),
+      plus(easter, 43), plus(easter, 64), plus(easter, 71),
     ];
     const set = new Set(days.map((d) => d.toISOString().slice(0, 10)));
     festivosCache.set(year, set);
     return set;
   }
   const addDays = (iso, n) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
-  /** Qué horario rige un día (AAAA-MM-DD): el de festivos si lo es; si no, el de su día de la semana. */
+  // Qué horario rige un día: el de festivos si lo es; si no, el de su día de la semana.
   function dayInfo(iso) {
     const date = new Date(`${iso}T12:00:00Z`);
-    const idx = (date.getUTCDay() + 6) % 7; // 0 = lunes
+    const idx = (date.getUTCDay() + 6) % 7;
     const festivo = festivosCO(date.getUTCFullYear()).has(iso);
     return { key: festivo ? 'fes' : DAYS[idx][0], idx, festivo };
   }
-  /** El próximo festivo desde hoy (incluido), para mostrarlo junto al horario. */
+  // El próximo festivo desde hoy, para mostrarlo junto al horario.
   function nextFestivo(iso) {
     for (let i = 0; i < 370; i += 1) {
       const d = addDays(iso, i);
@@ -2978,20 +3036,21 @@
 
   const visit = (key) => pick(`visita.${key}`) ?? VISIT[key];
   const clock = (min) => `${pad(Math.floor(min / 60) % 24)}:${pad(min % 60)}`;
-  /** "11:00-20:00" → minutos desde la medianoche; "cerrado" (o algo ilegible) → null. */
+  // Convierte «11:00-20:00» en minutos desde la medianoche; «cerrado» da null.
   function shift(value) {
     const m = /^(\d{1,2}):(\d{2}) ?[-–] ?(\d{1,2}):(\d{2})$/.exec(String(value ?? '').trim());
     if (!m) return null;
     const open = Number(m[1]) * 60 + Number(m[2]);
     let close = Number(m[3]) * 60 + Number(m[4]);
-    if (close <= open) close += 24 * 60; // cierra pasada la medianoche
+    if (close <= open) close += 24 * 60;
     return { open, close, label: `${clock(open)} – ${clock(close)}` };
   }
+  // Lee las coordenadas del mapa.
   function coordsOf(value) {
     const m = /^(-?\d{1,2}(?:\.\d+)?), ?(-?\d{1,3}(?:\.\d+)?)$/.exec(String(value ?? '').trim());
     return m ? [Number(m[1]), Number(m[2])] : null;
   }
-  /** Día (0 = lunes), fecha (AAAA-MM-DD) y minuto actuales en Bogotá, se mire la página desde donde se mire. */
+  // Día, fecha y minuto actuales en Bogotá, se mire desde donde se mire.
   function bogotaNow() {
     const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
       timeZone: 'America/Bogota', weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
@@ -3003,6 +3062,7 @@
     };
   }
 
+  // Abierto o cerrado ahora, y hasta qué hora.
   function renderVisitStatus() {
     const hours = visit('hours');
     const { date, min } = bogotaNow();
@@ -3011,10 +3071,9 @@
     const yesterday = shift(hours[dayInfo(addDays(date, -1)).key]);
     let closesAt = null;
     if (today && min >= today.open && min < today.close) closesAt = today.close;
-    else if (yesterday && min + 24 * 60 < yesterday.close) closesAt = yesterday.close; // turno de ayer que pasa la medianoche
+    else if (yesterday && min + 24 * 60 < yesterday.close) closesAt = yesterday.close;
     const tag = now.festivo ? ' · hoy es festivo' : '';
     let html = closesAt === null ? `<b>Cerrado</b>${tag || ' por ahora'}` : `<b>Abierto ahora</b>${tag} · cierra a las ${clock(closesAt)}`;
-    // cerrado: busca el próximo turno (i = 7 es este mismo día, la semana que viene); los festivos usan su horario
     for (let i = 0; i <= 7 && closesAt === null; i++) {
       const d = dayInfo(addDays(date, i));
       const next = shift(hours[d.key]);
@@ -3025,10 +3084,10 @@
     }
     $('#sala-status').dataset.open = String(closesAt !== null);
     $('#sala-status-text').innerHTML = html;
-    $$('[data-horario]').forEach((el) => { el.textContent = todayHours(); }); // el dato «hoy en tienda» de la portada
+    $$('[data-horario]').forEach((el) => { el.textContent = todayHours(); });
   }
 
-  /** El horario de hoy en corto, para el token {horario} de los datos de la portada: «9–19 h», «9:30–19 h» o «Cerrado». */
+  // El horario de hoy en corto, como «9–19 h».
   function todayHours() {
     const s = shift(visit('hours')[dayInfo(bogotaNow().date).key]);
     if (!s) return 'Cerrado';
@@ -3036,6 +3095,7 @@
     return `${short(s.open)}–${short(s.close)} h`;
   }
 
+  // Pinta la sección Visítanos.
   function renderVisit() {
     const hours = visit('hours');
     const address = visit('address');
@@ -3045,7 +3105,6 @@
     const { day, date } = bogotaNow();
     const festivoHoy = dayInfo(date).festivo;
 
-    // días seguidos con el mismo horario van en una sola fila: Lun – Sáb · 11:00 – 20:00
     const rows = [];
     DAYS.forEach(([key, short], i) => {
       const s = shift(hours[key]);
@@ -3058,7 +3117,6 @@
         rows.push({ from: short, to: '', label, open: Boolean(s), days: [i] });
       }
     });
-    // los festivos de Colombia, con el próximo que viene
     const fes = shift(hours.fes);
     const proximo = nextFestivo(date);
     const proximoTxt = proximo
@@ -3086,7 +3144,6 @@
     }
     renderVisitStatus();
 
-    // ficha para buscadores con la dirección y el horario vigentes
     const opening = [];
     DAYS.forEach(([key, , , dayOfWeek]) => {
       const s = shift(hours[key]);
@@ -3108,7 +3165,7 @@
     }
   }
 
-  /* El plano usa Leaflet (alojado en /js/vendor) con tiles de OpenStreetMap; se carga solo al acercarse a la sección. */
+  // Carga Leaflet solo al acercarse a la sección del mapa.
   function loadLeaflet() {
     if (window.L) return Promise.resolve(window.L);
     visitMap.loading ??= new Promise((resolve, reject) => {
@@ -3121,20 +3178,20 @@
         js.remove();
         reject(err);
       });
-      // antes de styles.css: con la misma especificidad ganan nuestras reglas
       document.head.insertBefore(css, $('link[href="css/styles.css"]'));
       document.head.append(js);
     });
     return visitMap.loading;
   }
 
+  // Monta el mapa con OpenStreetMap y el marcador de la tienda.
   async function mountMap() {
     if (visitMap.map || !coordsOf(visit('coords'))) return;
     let L;
     try {
       L = await loadLeaflet();
     } catch {
-      return; // sin Leaflet queda el enlace a Google Maps
+      return;
     }
     const ll = coordsOf(visit('coords'));
     if (visitMap.map || !ll) return;
@@ -3146,9 +3203,9 @@
       minZoom: 12,
       maxZoom: 19,
       zoomControl: false,
-      attributionControl: false, // el crédito de OpenStreetMap va en el pie del plano
+      attributionControl: false,
       scrollWheelZoom: false,
-      dragging: !L.Browser.mobile, // en el celular un dedo mueve la página y dos hacen zoom
+      dragging: !L.Browser.mobile,
       zoomAnimation: motion,
       fadeAnimation: motion,
       markerZoomAnimation: motion,
@@ -3185,45 +3242,48 @@
     mountMap();
   }
 
-  /* ---------- Contenido editable: textos, zonas y colores de la curaduría ---------- */
+  // Contenido editable: textos, zonas y colores de la curaduría.
   function pick(path) {
     return path.split('.').reduce((obj, key) => (obj == null ? undefined : obj[key]), state.site);
   }
-  /** Texto de la curaduría o, si aún no carga (o falla la API), el texto original. */
+  // Texto de la curaduría o, si aún no carga, el texto original.
   function copy(path, fallback) {
     const value = pick(path);
     return typeof value === 'string' && value ? value : fallback;
   }
-  /** *palabra* → énfasis (con eco de color en los titulares). El texto se escapa antes. */
+  // *palabra* se vuelve énfasis; el texto se escapa antes.
   function rich(value, echo) {
     return esc(value).replace(/\*([^*]+)\*/g, (_, w) => (echo ? `<em class="echo" data-text="${w}">${w}</em>` : `<em>${w}</em>`));
   }
+  // Atributos seguros de un enlace de la curaduría.
   function linkAttrs(url) {
-    // una página propia guardada como «cuenta.html#pedidos» sale con la dirección limpia: /cuenta#pedidos
     const raw = String(url ?? '').trim().replace(/^(?:\/)?([a-z0-9-]+)\.html(?=$|[?#])/i, (_, page) => (page === 'index' ? '/' : `/${page}`));
     const href = /^(?:https?:\/\/|mailto:|tel:|#|\/)/i.test(raw) ? raw : '#';
     return /^https?:/i.test(href) ? `href="${esc(href)}" target="_blank" rel="noopener"` : `href="${esc(href)}"`;
   }
-  /** Redes con logo en el pie: se reconocen por la dirección del enlace (los logos están en el sprite, #s-…). */
+  // Redes con logo en el pie, reconocidas por la dirección del enlace.
   const NETWORKS = [
     ['instagram', /(?:^|\.)instagram\.com$/i],
     ['tiktok', /(?:^|\.)tiktok\.com$/i],
     ['whatsapp', /^(?:wa\.me|(?:[a-z]+\.)?whatsapp\.com)$/i],
   ];
+  // Red social de un enlace, si es una conocida.
   function networkOf(url) {
     try {
       const { hostname } = new URL(String(url ?? '').trim());
       return NETWORKS.find(([, re]) => re.test(hostname))?.[0] ?? null;
     } catch {
-      return null; // una sección (#visita) o una página propia
+      return null;
     }
   }
+  // Enlace del pie con su logo si es una red.
   function footerLink(l) {
     const net = networkOf(l.url);
     if (!net) return `<a ${linkAttrs(l.url)}>${esc(l.label)}</a>`;
     return `<a class="social" data-net="${net}" ${linkAttrs(l.url)}><svg class="social__logo" aria-hidden="true"><use href="#s-${net}"/></svg>${esc(l.label)}</a>`;
   }
 
+  // Aplica todo el contenido de la curaduría a la página.
   function applySite(next) {
     if (!next || typeof next !== 'object') return;
     state.site = next;
@@ -3241,7 +3301,6 @@
       if (typeof value === 'string') el.placeholder = value;
     });
 
-    // una zona recién añadida en la curaduría aún no tiene identificador: en la vista previa usa uno provisional
     const zonas = (pick('zonas.items') ?? []).filter((z) => z?.label).map((z, i) => ({ ...z, key: z.key || `nueva-${i}` }));
     if (zonas.length) {
       zoneList = zonas;
@@ -3253,7 +3312,6 @@
 
     const facts = pick('intro.facts');
     if (Array.isArray(facts)) {
-      // {piezas} y {zonas} se cuentan; {horario} es el de hoy (renderVisitStatus lo pone y lo actualiza cada minuto)
       const tokens = (s) => esc(s).replace('{piezas}', '<span data-count="total">—</span>').replace('{zonas}', pad(zoneList.length))
         .replace('{horario}', `<span data-horario>${esc(todayHours())}</span>`);
       $('#facts').innerHTML = facts.map((f) => `<li><b>${tokens(f.value)}</b> ${tokens(f.label)}</li>`).join('');
@@ -3277,26 +3335,25 @@
       $('#footer-legal').innerHTML = `${esc(legal)}${privacy?.label ? ` · <a class="link" ${linkAttrs(privacy.url)}>${esc(privacy.label)}</a>` : ''}`;
     }
 
-    progress.applyCopy(next); // nombres de logros y niveles: vuelve a pintar la escalera y la cuadrícula
+    progress.applyCopy(next);
     renderVisit();
 
-    // lo que ya está en pantalla y depende de estos textos
     if (state.dropsLoaded) renderDrops();
     if (listEl.getAttribute('aria-busy') === 'false') renderList();
     const current = findProduct(state.selectedId);
     if (current) renderViewer(current);
   }
 
+  // Carga el contenido de la curaduría.
   async function loadSite() {
     try {
       const { site } = await api('/api/site');
       applySite(site);
     } catch {
-      /* sin API: se quedan los textos del HTML */
     }
   }
 
-  /* Vista previa: el panel manda el borrador por postMessage (solo desde este mismo sitio). */
+  // Vista previa: el panel manda el borrador por postMessage, solo desde este mismo sitio.
   function previewScroll(target) {
     if (target === 'cart') {
       openCart();
@@ -3304,7 +3361,6 @@
     }
     closeCart();
     const el = $(target);
-    // window.scrollTo y no scrollIntoView: este último también movería la página del panel
     if (el) window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - 64), behavior: reduceMotion.matches ? 'auto' : 'smooth' });
   }
   if (PREVIEW) {
@@ -3317,14 +3373,13 @@
         previewScroll(e.data.focus);
       }
     });
-    // en la vista previa los enlaces a otras páginas no navegan (se perdería el borrador)
     document.addEventListener('click', (e) => {
       const a = e.target.closest('a[href]');
       if (a && !a.getAttribute('href').startsWith('#')) e.preventDefault();
     }, true);
   }
 
-  /* ---------- Para quien abre la consola ---------- */
+  // Saludo para quien abre la consola del navegador.
   console.log(
     '%c DZ %c Archivo de reliquias',
     'background:linear-gradient(100deg,#2E9BDA,#2B6CB4,#4A47A3);color:#fff;font:700 20px monospace;padding:4px 10px',
@@ -3332,16 +3387,13 @@
   );
   console.log('¿Inspeccionando el código? Eres de los nuestros.\nPrueba Ctrl/⌘ K en la página… o un viejo código de 10 teclas.');
 
-  /* ---------- Carga inicial ---------- */
-  renderAchievements();
   renderLadder();
   renderLadderNote();
   renderVisit();
   setInterval(renderVisitStatus, 60 * 1000);
   if (PREVIEW) window.parent.postMessage({ type: 'dz:preview-ready' }, window.location.origin);
   const loads = [PREVIEW ? null : loadSite(), loadCatalog(), loadDrops()];
-  // un enlace a una sección desde otra página (/#encargos, del 404 o del correo): el índice y los drops cargan
-  // después y empujan la sección hacia abajo, así que se vuelve a ubicar cuando ya cargaron (si nadie ha movido la página)
+  // Al llegar a una sección desde otra página, espera a que cargue el índice para no quedar corrida.
   const landing = !PREVIEW && /^#[\w-]+$/.test(window.location.hash) ? document.getElementById(window.location.hash.slice(1)) : null;
   if (landing) {
     let moved = false;

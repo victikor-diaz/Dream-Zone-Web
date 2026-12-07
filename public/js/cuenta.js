@@ -1,10 +1,11 @@
-/* DREAM ZONE — Credencial de jugador: entrar, registrarse, recuperar la contraseña y ver el perfil. */
+// Página de cuenta: entrar, registrarse, recuperar la contraseña y la credencial del jugador.
 (() => {
   'use strict';
 
   const $ = (sel, ctx = document) => ctx.querySelector(sel);
   const $$ = (sel, ctx = document) => Array.from(ctx.querySelectorAll(sel));
   const pad = (n) => String(n).padStart(2, '0');
+  // Escapa texto para meterlo en HTML.
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => (
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
   ));
@@ -12,9 +13,10 @@
   const money = (cents) => `$${Math.round(cents / 100).toLocaleString('es-CO')}`;
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const RARITY = ['', 'Común', 'Poco común', 'Rara', 'Épica', 'Legendaria'];
-  /** Logros, XP y nivel: public/js/progress.js (compartido con la tienda). */
+  // Logros, XP y nivel, compartidos con la tienda.
   const progress = window.DZProgress;
 
+  // Llama a la API; si no hay internet o el servidor falla, lanza un mensaje claro.
   async function api(path, { method = 'GET', body } = {}) {
     const res = await fetch(path, {
       method,
@@ -26,21 +28,19 @@
     try {
       data = await res.json();
     } catch {
-      /* respuesta sin JSON */
     }
     if (!res.ok) throw new Error(data?.error || `Error ${res.status}`);
     return data;
   }
 
-  /* ---------- Parámetros: token de recuperación y destino tras entrar ---------- */
+  // Parámetros de la URL: token de recuperación y página a la que volver tras entrar.
   const params = new URLSearchParams(window.location.search);
   const resetToken = params.get('token');
   const nextParam = params.get('next');
-  // solo páginas propias: «pago» o «admin» (los enlaces viejos con .html también valen) → /pago
+  // Solo vuelve a páginas propias, como /pago o /admin.
   const next = nextParam && /^[a-z0-9-]+(?:\.html)?$/.test(nextParam) ? `/${nextParam.replace(/\.html$/, '')}` : null;
   const TOKEN_VIEWS = ['restablecer', 'activar'];
   if (resetToken) {
-    // el token no se queda en el historial ni en la barra de direcciones
     const tokenView = window.location.hash === '#activar' ? 'activar' : 'restablecer';
     window.history.replaceState(null, '', `${window.location.pathname}${next ? `?next=${next.slice(1)}` : ''}#${tokenView}`);
   }
@@ -48,7 +48,7 @@
   let user = null;
   let view = null;
 
-  /* ---------- Vistas ---------- */
+  // Títulos y textos de cada vista.
   const COPY = {
     entrar: {
       title: 'Entra al <em class="echo" data-text="archivo">archivo</em>.',
@@ -72,6 +72,7 @@
     },
   };
 
+  // Cambia de vista: entrar, registro, recuperar o credencial.
   function setView(name) {
     view = name;
     if (user && !TOKEN_VIEWS.includes(view)) view = 'perfil';
@@ -83,7 +84,7 @@
 
     $$('[data-view]').forEach((el) => { el.hidden = el.dataset.view !== view; });
     $('#tabs').hidden = !['entrar', 'registro'].includes(view);
-    $('#trophies').hidden = view !== 'perfil'; // los logros van debajo de la credencial
+    $('#trophies').hidden = view !== 'perfil';
     $$('[data-view-link]').forEach((a) => {
       if (a.dataset.viewLink === view) a.setAttribute('aria-current', 'page');
       else a.removeAttribute('aria-current');
@@ -91,7 +92,6 @@
 
     if (view === 'perfil') {
       loadOrders();
-      // «¿Olvidaste tu contraseña?» con la sesión abierta: no hace falta salir, se cambia con un código aquí mismo
       if (name === 'recuperar') {
         requestAnimationFrame(() => {
           pwForm.scrollIntoView({ block: 'center', behavior: reduceMotion.matches ? 'auto' : 'smooth' });
@@ -105,7 +105,6 @@
       document.title = 'Tu credencial — Dream Zone';
     } else {
       $('#acct-title').innerHTML = COPY[view].title;
-      // el enlace «Pedidos» del pie de la tienda llega aquí sin sesión: después de entrar va directo a ellos
       $('#acct-lead').textContent = name === 'pedidos' && view === 'entrar'
         ? 'Entra con tu credencial para ver tus pedidos y la guía de cada envío.'
         : COPY[view].lead;
@@ -114,21 +113,23 @@
     renderCard();
   }
 
-  /* ---------- Mis pedidos: lo pagado, de 5 en 5, y con qué guía va cada envío ---------- */
+  // Mis pedidos: lo pagado de 5 en 5, con la guía de cada envío.
   const METHOD_LABEL = {
     CARD: 'Tarjeta', NEQUI: 'Nequi', PSE: 'PSE', DAVIPLATA: 'Daviplata', BANCOLOMBIA_TRANSFER: 'Botón Bancolombia',
     BANCOLOMBIA_QR: 'QR Bancolombia', BANCOLOMBIA_BNPL: 'Compra y paga después', SU_PLUS: 'SU+ Pay', SIMULADO: 'Pago simulado',
   };
   const mineList = $('#mine-list');
   const minePager = $('#mine-pager');
-  let ordersFor = null; // «correo#página» de lo que está pintado
+  let ordersFor = null;
   let ordersPage = 1;
   let ordersScrolled = false;
 
+  // Dice si el pedido se recoge en la tienda.
   const pickup = (o) => o.delivery.method === 'tienda';
+  // Estado visible del pedido.
   const stateLabel = (o) => (o.fulfillment !== 'enviado' ? 'Pagado' : pickup(o) ? 'Listo para recoger' : 'Enviado');
 
-  /** La entrega: con qué distribuidora salió y su guía, o qué falta para que salga. */
+  // La entrega: transportadora y guía, o qué falta para que salga.
   function shipHtml(o) {
     const s = o.shipment;
     if (pickup(o)) {
@@ -144,7 +145,7 @@
       </div>`;
   }
 
-  /** Un recibo: plegado se ve qué, cuándo, cuánto y su estado; desplegado, la entrega y cada pieza. */
+  // Un recibo: plegado muestra qué, cuándo, cuánto y su estado; desplegado, la entrega y cada pieza.
   function orderHtml(o, open) {
     const units = o.lines.reduce((n, l) => n + l.qty, 0);
     const [first] = o.lines;
@@ -175,6 +176,7 @@
       </li>`;
   }
 
+  // Botones de página de los pedidos.
   function minePagerHtml(page, pages) {
     const nums = [];
     for (let n = 1; n <= pages; n += 1) {
@@ -189,9 +191,10 @@
       <button class="pager__step" type="button" data-page="${page + 1}"${page === pages ? ' disabled' : ''}>Anteriores →</button>`;
   }
 
+  // Carga una página de pedidos.
   async function loadOrders(page = ordersPage) {
     if (!user) return;
-    if (!ordersFor?.startsWith(`${user.email}#`)) page = 1; // otra credencial: desde la primera página
+    if (!ordersFor?.startsWith(`${user.email}#`)) page = 1;
     const key = `${user.email}#${page}`;
     if (ordersFor === key) return;
     ordersFor = key;
@@ -201,7 +204,7 @@
       const data = await api(`/api/checkout/mine?page=${page}`);
       ordersPage = data.page;
       ordersFor = `${user.email}#${data.page}`;
-      mineList.innerHTML = data.orders.map((o, i) => orderHtml(o, data.page === 1 && i === 0)).join(''); // el más reciente, abierto
+      mineList.innerHTML = data.orders.map((o, i) => orderHtml(o, data.page === 1 && i === 0)).join('');
       sum.innerHTML = `<b>${pad(data.count)}</b> ${data.count === 1 ? 'pedido pagado' : 'pedidos pagados'} · <b>${money(data.totalCents)}</b>${data.xp ? ` · +${num(data.xp)} XP` : ''}${data.pages > 1 ? ` · página ${pad(data.page)} de ${pad(data.pages)}` : ''}`;
       sum.hidden = !data.count;
       minePager.hidden = data.pages <= 1;
@@ -237,6 +240,7 @@
     setTimeout(() => { btn.textContent = 'Copiar'; }, 1800);
   });
 
+  // La vista sale del #hash de la URL; sin él, entrar.
   function currentView() {
     return window.location.hash.slice(1) || 'entrar';
   }
@@ -246,13 +250,14 @@
     if (form && !form.hidden) form.querySelector('input')?.focus();
   });
 
-  /* ---------- La credencial ---------- */
+  // La credencial.
   const card = $('#idcard');
+  // Fecha corta.
   const fmtDate = (iso) => {
     const d = new Date(iso);
     return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${String(d.getFullYear()).slice(2)}`;
   };
-  /** ID corto y estable a partir del correo (FNV-1a): solo decorativo. */
+  // ID corto y estable a partir del correo; solo decorativo.
   const cardId = (text) => {
     let h = 0x811c9dc5;
     for (const ch of text) {
@@ -262,7 +267,7 @@
     return `DZ-${h.toString(16).toUpperCase().padStart(8, '0').slice(0, 4)}`;
   };
 
-  /* Lo que se edita en «Editar credencial» se ve en la tarjeta antes de guardar. */
+  // Lo que se edita en «Editar credencial» se ve en la tarjeta antes de guardar.
   const profileForm = $('#f-perfil');
   const profileDraft = () => {
     const f = profileForm.elements;
@@ -273,6 +278,7 @@
     };
   };
 
+  // Pinta la tarjeta con nombre, nivel, XP y logros.
   function renderCard() {
     const activating = !$('#f-activar').hidden;
     const draftForm = [$('#f-registro'), $('#f-activar')].find((f) => !f.hidden);
@@ -282,12 +288,11 @@
     const realName = own ? edit.name || user.name : draft;
     const nick = own ? edit.nickname : '';
     const shown = nick || realName;
-    // en grande va el apodo (o el nombre); si hay apodo, el nombre va debajo en pequeño
     const nameEl = $('#card-name');
     nameEl.textContent = shown || 'Tu nombre aquí';
     nameEl.classList.toggle('is-placeholder', !shown);
     const len = Array.from(shown).length;
-    nameEl.dataset.long = len > 24 ? '2' : len > 15 ? '1' : '0'; // los nombres largos se achican y no tocan el sello
+    nameEl.dataset.long = len > 24 ? '2' : len > 15 ? '1' : '0';
     $('#card-real').hidden = !nick;
     $('#card-real').textContent = realName;
     $('#card-since').textContent = user ? fmtDate(user.createdAt) : '—';
@@ -295,7 +300,6 @@
     $('#card-id').textContent = mail && !activating ? cardId(mail.toLowerCase()) : 'DZ-····';
     $('#card-role').hidden = user?.role !== 'admin' && !activating;
 
-    // nivel y XP: los de tu credencial; una credencial nueva (registro o invitación) empieza en Lv 01
     const s = progress.stats();
     const level = own ? s.level : 1;
     const xp = own ? s.xp : 0;
@@ -311,7 +315,7 @@
   $('#f-registro').addEventListener('input', renderCard);
   $('#f-activar').addEventListener('input', renderCard);
 
-  // Lámina holográfica: sigue al cursor y la tarjeta se inclina un poco
+  // Lámina holográfica: sigue al cursor y la tarjeta se inclina un poco.
   const intro = $('.acct__intro');
   intro.addEventListener('pointermove', (e) => {
     if (e.pointerType !== 'mouse' || reduceMotion.matches) return;
@@ -330,7 +334,7 @@
     card.style.setProperty('--ry', '0deg');
   });
 
-  /* ---------- Perfil ---------- */
+  // Pinta los datos del perfil.
   function renderProfile() {
     if (!user) return;
     $('#p-name').textContent = user.name;
@@ -357,21 +361,22 @@
     }).join('');
   }
 
+  // Frase de bienvenida con lo que falta para el siguiente nivel.
   function renderLead() {
     if (view === 'perfil' && user) $('#acct-lead').textContent = `Esta es tu credencial de jugador. ${progress.nextStep()}`;
   }
 
-  // un logro o un nivel nuevo (también los que llegan desde otra pestaña al sincronizar) se ve al instante
+  // Un logro o nivel nuevo, también desde otra pestaña, se ve al instante.
   progress.subscribe(() => {
     renderCard();
     renderProfile();
     renderLead();
   });
 
-  /** `fresh`: la credencial se acaba de crear (se anuncia su primer logro). */
+  // Entra a la credencial; fresh anuncia el primer logro de una cuenta nueva.
   function signedIn(nextUser, message, { fresh = false } = {}) {
     user = nextUser;
-    progress.setUser(nextUser); // pasa a la cuenta los logros ganados sin sesión en este navegador
+    progress.setUser(nextUser);
     fillProfileForm();
     if (fresh) progress.toastAchievement('credencial');
     if (next) {
@@ -379,13 +384,13 @@
       return;
     }
     renderProfile();
-    const hash = window.location.hash === '#pedidos' ? '#pedidos' : '#perfil'; // si venía a ver sus pedidos, ahí queda
+    const hash = window.location.hash === '#pedidos' ? '#pedidos' : '#perfil';
     if (window.location.hash !== hash) window.history.replaceState(null, '', `${window.location.pathname}${hash}`);
     setView('perfil');
     say($('#v-perfil'), message, 'ok');
   }
 
-  /* ---------- Formularios ---------- */
+  // Mensaje de estado de una ficha.
   function say(scope, text, stateName) {
     const msg = scope.querySelector('.form-msg');
     msg.textContent = text;
@@ -393,6 +398,7 @@
     else delete msg.dataset.state;
   }
 
+  // Marca un campo con error y explica cómo arreglarlo.
   function invalid(form, input, text) {
     input.setAttribute('aria-invalid', 'true');
     say(form, text, 'error');
@@ -400,18 +406,19 @@
     return false;
   }
 
+  // Quita las marcas de error de una ficha.
   function clearInvalid(form) {
     $$('[aria-invalid]', form).forEach((el) => el.removeAttribute('aria-invalid'));
   }
 
-  // al corregir un campo marcado se le quita el rojo y el aviso de error de la ficha
+  // Al corregir un campo se le quita la marca de error.
   $$('form.ficha--acct').forEach((form) => form.addEventListener('input', (e) => {
     if (!e.target.hasAttribute?.('aria-invalid')) return;
     e.target.removeAttribute('aria-invalid');
     if (form.querySelector('.form-msg')?.dataset.state === 'error') say(form, '');
   }));
 
-  /** Envía un formulario con su botón bloqueado; los errores de la API se muestran en la ficha. */
+  // Envía un formulario con el botón bloqueado; los errores de la API se muestran en la ficha.
   async function submit(form, run) {
     const button = form.querySelector('[type="submit"]');
     button.disabled = true;
@@ -425,6 +432,7 @@
     }
   }
 
+  // Correo con formato válido.
   const validEmail = (input) => input.value.trim() && input.checkValidity();
 
   $('#f-entrar').addEventListener('submit', (e) => {
@@ -462,14 +470,14 @@
     });
   });
 
-  /* Códigos de 6 dígitos: se pegan con o sin espacio (o con texto alrededor) y se ven como «123 456» */
+  // Códigos de 6 dígitos: se pegan con o sin espacio y se ven como «123 456».
   $$('.ficha__code').forEach((input) => input.addEventListener('input', () => {
     const d = input.value.replace(/\D/g, '').slice(0, 6);
     input.value = d.length > 3 ? `${d.slice(0, 3)} ${d.slice(3)}` : d;
   }));
 
   const RESEND_S = 60;
-  /** «Reenviar en 60 s»: el botón para pedir otro código se habilita pasado un minuto. Devuelve el intervalo. */
+  // El botón para pedir otro código se habilita pasado un minuto.
   function cooldown(btn, previous) {
     clearInterval(previous);
     let left = RESEND_S;
@@ -484,10 +492,11 @@
     return timer;
   }
 
-  /* Recuperar: primero el correo (le llega un código); después, en la misma ficha, código + contraseña nueva */
+  // Recuperar: primero el correo; después, en la misma ficha, el código y la contraseña nueva.
   const recForm = $('#f-recuperar');
   let resendTimer = null;
 
+  // Muestra u oculta el paso del código.
   function codeStep(on) {
     const { email, code } = recForm.elements;
     recForm.dataset.step = on ? 'code' : 'email';
@@ -501,6 +510,7 @@
     if (on) code.focus();
   }
 
+  // Pide el código de recuperación.
   async function sendCode() {
     const { email } = recForm.elements;
     await api('/api/auth/forgot', { method: 'POST', body: { email: email.value } });
@@ -575,11 +585,12 @@
     });
   });
 
-  /* Cambiar contraseña: con la actual o, si no la recuerdas, con un código que llega al correo de la cuenta */
+  // Cambiar contraseña: con la actual o con un código que llega al correo.
   const pwForm = $('#f-password');
   const PW_NOTE = 'Al guardar se cierran tus sesiones en otros dispositivos.';
   let pwResendTimer = null;
 
+  // Cambia entre usar la contraseña actual o un código.
   function pwMode(mode) {
     pwForm.dataset.mode = mode;
     $$('[data-pw-mode]', pwForm).forEach((el) => { el.hidden = el.dataset.pwMode !== mode; });
@@ -590,6 +601,7 @@
     $('[data-pw-note]', pwForm).textContent = PW_NOTE;
   }
 
+  // Pide el código para cambiar la contraseña.
   async function pwSendCode() {
     const data = await api('/api/auth/password', { method: 'POST', body: { step: 'code' } });
     pwMode('code');
@@ -629,14 +641,10 @@
     }
   });
 
-  /* ---------- Editar credencial: nombre, apodo y color del cuadro ---------- */
-  /** Igual que NICK_RE en lib/validate.js. */
+  // Editar credencial: nombre, apodo y color; el apodo sigue la misma regla que el servidor.
   const NICK_RE = /^[\p{L}\p{N}][\p{L}\p{N} ._'-]*$/u;
 
-  /**
-   * Muestras de color; las que piden más nivel (los cuadros de Adepto, Leyenda y Mítico, y Holo) o un logro (DZ
-   * pixelado, con el secreto Viejo truco) quedan bloqueadas. Se rehacen cuando cambia el nivel o lo desbloqueado.
-   */
+  // Muestras de color del avatar; las que piden más nivel o un logro quedan bloqueadas.
   function renderSwatches(force = false) {
     const box = $('#swatches');
     const { level } = progress.stats();
@@ -644,7 +652,7 @@
     if (!user || (!force && box.dataset.level === key)) return;
     const chosen = force ? user.avatarColor ?? 'nivel' : profileForm.elements.color?.value || user.avatarColor || 'nivel';
     box.dataset.level = key;
-    const own = progress.levelSpecial(level); // el cuadro de tu nivel ya es «Tu nivel»: no se repite
+    const own = progress.levelSpecial(level);
     box.innerHTML = progress.AVATAR_COLORS.filter((c) => c.id !== own).map((c) => {
       const lock = progress.colorLock(c, level);
       const locked = Boolean(lock);
@@ -659,7 +667,7 @@
     if (!box.querySelector('input:checked')) box.querySelector('input[value="nivel"]').checked = true;
   }
 
-  /** La ficha vuelve a lo guardado en la cuenta (al entrar, al guardar y al deshacer). */
+  // La ficha vuelve a lo guardado en la cuenta.
   function fillProfileForm() {
     if (!user) return;
     profileForm.elements.name.value = user.name;
@@ -702,15 +710,16 @@
       progress.setUser(user);
       fillProfileForm();
       renderProfile();
-      setView('perfil'); // el saludo usa el apodo nuevo
+      setView('perfil');
       say(profileForm, 'Credencial guardada. Así te ven ahora en el archivo.', 'ok');
     });
   });
 
-  /* ---------- Borrar la credencial: 1) contraseña · 2) código del correo · 3) escribir BORRAR ---------- */
+  // Borrar la credencial: contraseña, código del correo y escribir BORRAR.
   const delForm = $('#f-borrar');
   let delResendTimer = null;
 
+  // Muestra el paso del borrado en que va.
   function delStage(stage) {
     delForm.dataset.stage = stage;
     const open = stage !== 'closed';
@@ -731,6 +740,7 @@
     }
   }
 
+  // Pide el código para confirmar el borrado.
   async function delSendCode() {
     const data = await api('/api/auth/delete', { method: 'POST', body: { step: 'start', password: delForm.elements.password.value } });
     delStage('code');
@@ -755,7 +765,7 @@
       clearInterval(delResendTimer);
       user = null;
       progress.setUser(null);
-      progress.clearLocal(); // los logros de este navegador eran de la credencial borrada
+      progress.clearLocal();
       $$('[data-admin-link]').forEach((a) => { a.hidden = true; });
       delStage('closed');
       window.history.replaceState(null, '', `${window.location.pathname}#registro`);
@@ -779,7 +789,6 @@
     try {
       await api('/api/auth/logout', { method: 'POST', body: {} });
     } catch {
-      /* si falla, igual se olvida localmente */
     }
     user = null;
     progress.setUser(null);
@@ -793,7 +802,7 @@
     say($('#f-entrar'), 'Sesión cerrada. Vuelve pronto.', 'ok');
   });
 
-  /* ---------- Contraseña: ver/ocultar y "defensa" medida como rareza ---------- */
+  // Botón para ver u ocultar la contraseña.
   $$('[data-reveal]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const input = document.getElementById(btn.dataset.reveal);
@@ -804,6 +813,7 @@
     });
   });
 
+  // Fuerza de la contraseña, medida como rareza de botín.
   function defense(pw) {
     let score = 0;
     if (pw.length >= 8) score += 1;
@@ -815,6 +825,7 @@
     return Math.max(1, Math.min(5, score));
   }
 
+  // Pinta la fuerza de la contraseña bajo el campo.
   function renderStrength(el) {
     const pw = document.getElementById(el.dataset.strengthFor).value;
     if (!pw) {
@@ -834,9 +845,8 @@
     document.getElementById(el.dataset.strengthFor).addEventListener('input', () => renderStrength(el));
   });
 
-  /* ---------- Inicio ---------- */
+  // Inicio: consulta la sesión y muestra la vista que toca.
   async function init() {
-    // nombres de logros y niveles que haya cambiado la curaduría
     api('/api/site').then(({ site }) => progress.applyCopy(site)).catch(() => {});
     try {
       ({ user } = await api('/api/auth/me'));

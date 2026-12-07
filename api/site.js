@@ -1,8 +1,8 @@
+// GET /api/site: textos, zonas y colores de la página, que edita la curaduría.
 import { route, CACHE } from '../lib/http.js';
 import { getDb } from '../lib/mongodb.js';
 import { readSite } from '../lib/site.js';
 
-/** GET /api/site — textos, zonas y colores de la página (los edita la curaduría). */
 export default route({
   async GET(req, res) {
     const db = await getDb();

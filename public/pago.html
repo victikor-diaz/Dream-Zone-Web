@@ -1,8 +1,10 @@
 <!doctype html>
+<!-- Pago: resumen del pedido, datos de entrega y paso a Wompi. -->
 <html lang="es">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script>if(location.hostname==='dreamzonesh.com'&&window.self===window.top){window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};window.va('beforeSend',function(e){var u=new URL(e.url);u.search='';u.hash='';e.url=u.href;return e});var s=document.createElement('script');s.src='/_vercel/insights/script.js';s.defer=true;document.head.appendChild(s)}</script>
   <title>Pago — Dream Zone</title>
   <meta name="description" content="Paga tu pedido de Dream Zone con Wompi: tarjeta, PSE, Nequi, Daviplata y más.">
   <meta name="robots" content="noindex">
@@ -11,9 +13,11 @@
   <link rel="icon" type="image/png" href="assets/img/favicon-64.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,400;0,500;0,600;1,400&family=Instrument+Serif:ital@0;1&family=Silkscreen:wght@400;700&display=swap">
+  <link rel="preload" href="/assets/fonts/Pixolde-Bold.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="preload" href="/assets/fonts/DepartureMono-Regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&display=swap">
   <link rel="stylesheet" href="css/styles.css?v=20261028">
-  <script>document.documentElement.classList.add('js')</script>
+  <script>document.documentElement.classList.add('js');try{if(localStorage.getItem('dz.still')==='1')document.documentElement.classList.add('is-still')}catch(e){}</script>
   <script src="js/progress.js?v=20261018" defer></script>
   <script src="js/pago.js?v=20261028" defer></script>
 </head>
@@ -21,6 +25,7 @@
 
 <a class="skip" href="#panel">Saltar al formulario de pago</a>
 
+<!-- Barra superior. -->
 <header class="bar">
   <a class="bar__brand" href="/" aria-label="Dream Zone, volver al archivo">
     <img src="assets/img/dz-logo-dark-360.png" width="360" height="195" alt="">
@@ -31,7 +36,7 @@
 </header>
 
 <main class="acct pay" id="main">
-  <!-- ============ RESUMEN DEL PEDIDO ============ -->
+  <!-- Resumen del pedido. -->
   <section class="acct__intro pay__intro" aria-labelledby="pay-title">
     <p class="acct__kicker mono" id="pay-kicker">Carrito → pago</p>
     <h1 class="acct__title pay__title" id="pay-title">Último paso antes de que salgan del <em class="echo" data-text="archivo">archivo</em>.</h1>
@@ -48,7 +53,7 @@
     </div>
   </section>
 
-  <!-- ============ DATOS, ENTREGA Y PAGO ============ -->
+  <!-- Datos, entrega y pago. -->
   <section class="acct__panel pay__panel" id="panel" aria-label="Datos del pago">
     <form class="ficha pay__form" id="pay-form" novalidate hidden>
       <div class="ficha__head mono"><span>01 · Quién compra</span><span>ficha de pago</span></div>
@@ -109,7 +114,7 @@
             </select>
           </label>
         </div>
-        <!-- con la ciudad escrita, las transportadoras cotizan en vivo (Envia.com) y quien compra elige -->
+        <!-- Transportadoras cotizadas en vivo con Envia.com. -->
         <div class="pay__carriers" id="pay-carriers" hidden>
           <p class="pay__carriers-head mono" id="pay-carriers-head">Transportadora</p>
           <div class="pay__carrier-list" id="pay-carrier-list" role="radiogroup" aria-labelledby="pay-carriers-head"></div>
@@ -130,10 +135,6 @@
         <p class="pay__pickup-where" id="pickup-where">—</p>
         <p class="ficha__note mono" id="pickup-note"></p>
       </div>
-      <label class="ficha__field">
-        <span class="mono">Nota para la curaduría · opcional</span>
-        <input name="notes" type="text" maxlength="280" placeholder="es un regalo, envuélvanlo bonito">
-      </label>
       <label class="pay__remember mono"><input type="checkbox" name="remember" checked> Recordar estos datos en este navegador</label>
       <label class="consent"><input type="checkbox" name="consent" required> <span>Leí y acepto la <a class="link" href="/privacidad" target="_blank" rel="noopener">política de tratamiento de datos</a>, y declaro que soy mayor de edad o que tengo la autorización de mi representante legal.</span></label>
 
@@ -147,7 +148,7 @@
       </p>
     </form>
 
-    <!-- carrito vacío · pagos sin configurar · abriendo Wompi · resultado del pago -->
+    <!-- Estado: carrito vacío, abriendo Wompi o resultado del pago. -->
     <div class="pay__state" id="pay-state" hidden></div>
   </section>
 </main>

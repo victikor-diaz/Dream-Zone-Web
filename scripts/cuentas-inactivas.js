@@ -1,11 +1,4 @@
-/*
- * Credenciales inactivas (política de datos, cláusula 4): una cuenta de cliente a la que nadie entra en 2 años se
- * avisa por correo y, si nadie entra en los 30 días siguientes, se borra como si la persona la borrara (sus pedidos
- * se quedan sin el enlace a la cuenta). Las de la curaduría no se tocan.
- *   npm run cuentas:inactivas              → cuántas hay en cada paso (no cambia nada)
- *   npm run cuentas:inactivas -- avisar    → manda el aviso a las que aún no lo tienen
- *   npm run cuentas:inactivas -- borrar    → borra las avisadas hace 30 días o más que siguen sin entrar
- */
+// Credenciales sin uso en 2 años: npm run cuentas:inactivas las lista, -- avisar manda el aviso y -- borrar elimina las que no volvieron.
 import { getDb, closeDb } from '../lib/mongodb.js';
 import { COLLECTIONS } from '../lib/catalog.js';
 import { deleteAccount } from '../lib/auth.js';
@@ -15,6 +8,7 @@ import { INACTIVE_NOTICE_DAYS, inactiveSince } from '../lib/privacy.js';
 const DAY = 24 * 60 * 60 * 1000;
 const step = process.argv[2] ?? '';
 
+// Lista, avisa o borra las cuentas de clientes sin uso en 2 años, según el paso pedido.
 async function main() {
   if (!['', 'avisar', 'borrar'].includes(step)) {
     console.error('> uso: npm run cuentas:inactivas [-- avisar | borrar]');
@@ -25,13 +19,10 @@ async function main() {
   const users = db.collection(COLLECTIONS.users);
   const now = new Date();
   const since = inactiveSince(now);
-  // sin entrar desde `since` (la fecha de creación cuenta si nunca volvió a entrar)
   const idle = { role: 'customer', $or: [{ lastLoginAt: { $lt: since } }, { lastLoginAt: null, createdAt: { $lt: since } }] };
-  // el aviso vale solo si es posterior a la última entrada: quien entró después de un aviso viejo vuelve a empezar
   const noticed = { $expr: { $gt: ['$inactiveNoticeAt', { $ifNull: ['$lastLoginAt', '$createdAt'] }] } };
   const toWarn = { ...idle, $nor: [noticed] };
   const due = new Date(now.getTime() - INACTIVE_NOTICE_DAYS * DAY);
-  // avisada hace 30 días o más y sin entrar desde el aviso
   const toDelete = { ...idle, ...noticed, inactiveNoticeAt: { $lte: due } };
 
   if (step === 'avisar') {

@@ -1,11 +1,4 @@
-/*
- * Da (o quita) acceso a la curaduría desde la terminal.
- *   npm run admin -- correo@ejemplo.com           → si la cuenta existe la asciende; si no, crea una
- *                                                   invitación y muestra el enlace para activarla (7 días)
- *   npm run admin -- correo@ejemplo.com --quitar  → quita el acceso (o cancela la invitación pendiente)
- * Desde el panel (/admin.html#equipo) se hace lo mismo sin terminal.
- * El enlace usa APP_URL (o http://localhost:3000): cámbiale el dominio si lo abres en producción.
- */
+// Da o quita acceso a la curaduría: npm run admin -- correo@ejemplo.com [--quitar].
 import { getDb, closeDb } from '../lib/mongodb.js';
 import { COLLECTIONS } from '../lib/catalog.js';
 import { email as emailField } from '../lib/validate.js';
@@ -16,6 +9,7 @@ const args = process.argv.slice(2);
 const raw = args.find((a) => !a.startsWith('--'));
 const revoke = args.includes('--quitar');
 
+// Asciende la cuenta si existe o crea una invitación y muestra su enlace; con --quitar, revoca el acceso.
 async function main() {
   if (!raw) {
     console.error('> uso: npm run admin -- correo@ejemplo.com [--quitar]');

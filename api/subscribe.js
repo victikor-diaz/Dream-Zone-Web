@@ -1,3 +1,4 @@
+// Lista de aviso de drops: alta con el correo y baja con el enlace que trae cada correo.
 import { route, readJson, CACHE, queryString } from '../lib/http.js';
 import { getDb } from '../lib/mongodb.js';
 import { email } from '../lib/validate.js';
@@ -5,9 +6,9 @@ import { COLLECTIONS } from '../lib/catalog.js';
 import { newSubscriberToken } from '../lib/newsletter.js';
 import { consentOf } from '../lib/privacy.js';
 
-const TOKEN_RE = /^[A-Za-z0-9_-]{24}$/; // newSubscriberToken: 18 bytes en base64url
+const TOKEN_RE = /^[A-Za-z0-9_-]{24}$/;
 
-/** Baja de la lista con el token del enlace de cada correo. Idempotente: un enlace viejo tampoco falla. */
+// Da de baja con el token del enlace; si ya no existe, tampoco falla.
 async function unsubscribe(token) {
   if (!TOKEN_RE.test(token ?? '')) return false;
   const db = await getDb();
@@ -15,11 +16,7 @@ async function unsubscribe(token) {
   return deletedCount > 0;
 }
 
-/*
- * POST /api/subscribe { email, website? }  — alta en la lista de drops (idempotente)
- * GET  /api/subscribe?baja=<token>          — el enlace «darte de baja» de los correos: borra y vuelve a la tienda
- * POST /api/subscribe?baja=<token>          — lo mismo con un clic desde el cliente de correo (List-Unsubscribe-Post)
- */
+// POST suscribe un correo a los avisos de drops; GET con ?baja= borra la suscripción.
 export default route({
   async GET(req, res) {
     res.setHeader('Cache-Control', CACHE.none);
@@ -38,7 +35,6 @@ export default route({
     }
     const body = readJson(req);
 
-    // Honeypot: los bots llenan el campo oculto "website"; se responde OK sin guardar nada.
     if (typeof body.website === 'string' && body.website.trim()) {
       return res.status(201).json({ ok: true });
     }
@@ -50,8 +46,8 @@ export default route({
       await db.collection(COLLECTIONS.subscribers).insertOne({
         email: address,
         source: 'home',
-        token: newSubscriberToken(), // para el enlace de baja de cada correo
-        consent, // prueba de la autorización: versión de la política y fecha
+        token: newSubscriberToken(),
+        consent,
         createdAt: new Date(),
       });
     } catch (err) {

@@ -1,31 +1,26 @@
-/*
- * Fotos de producto con el mismo encuadre. Al subirlas, la curaduría las recorta al contorno de la pieza (quita el
- * margen transparente de un recorte o el fondo liso de una foto de estudio), les deja el mismo aire alrededor y las
- * lleva al mismo tamaño máximo. Así una billetera que venía con mucho margen y otra que venía justa ocupan lo mismo
- * en el visor, en los drops y en las miniaturas. Una foto con escenario (fondo que no es liso) no se recorta.
- *
- * window.DZPhoto.prepare(file) → { blob, cutout, width, height, mode }   (mode: 'recorte' · 'fondo' · 'escena')
- * window.DZPhoto.trimmed(url)  → Promise<url>: para mostrar una foto ya subida recortada a su contorno
- * La usan admin.js al subir, el visor de la tienda (main.js) y la vista previa de la curaduría.
- */
+// Fotos de las piezas: al subirlas las encuadra y comprime; al mostrarlas recorta el margen sobrante.
 (() => {
   'use strict';
 
-  const SIDE = 1600; // lado mayor de la foto final; una foto más chica no se agranda (el aire es proporcional)
-  const AIR = 0.05; // aire alrededor de la pieza, como fracción del lado mayor de la foto final
-  const PROBE = 800; // lado mayor del mapa en el que se mide el contorno
-  const ALPHA_MIN = 24; // menos opacidad que esto es fondo (deja dentro sombras suaves y bordes)
-  const CUTOUT_SHARE = 0.02; // más de 2 % de píxeles transparentes → es un recorte (lleva el eco de color)
-  const BG_TOLERANCE = 30; // distancia de color hasta la que un píxel aún es el fondo liso
-  const BG_SHARE = 0.9; // el borde tiene que ser al menos 90 % fondo para que la foto cuente como de estudio
-  const MIN_HITS = 2; // una fila o columna con menos píxeles de pieza que esto es ruido
+  const SIDE = 1600;
+  const AIR = 0.05;
+  const PROBE = 800;
+  const ALPHA_MIN = 24;
+  const CUTOUT_SHARE = 0.02;
+  const BG_TOLERANCE = 30;
+  const BG_SHARE = 0.9;
+  const MIN_HITS = 2;
+  // Peso máximo de la foto final.
   const MAX_BYTES = 2.4 * 1024 * 1024;
-  const VIEW_SIDE = 1600; // al mostrar: el tamaño de subida, para que el zoom del visor tenga todo el detalle
-  const VIEW_SLACK = 0.01; // si sobra menos de 1 % por lado, la foto ya viene justa y se usa tal cual
+  const VIEW_SIDE = 1600;
+  const VIEW_SLACK = 0.01;
 
+  // Convierte el lienzo a una imagen con el formato y la calidad pedidos.
   const encode = (canvas, type, quality) => new Promise((resolve) => { canvas.toBlob(resolve, type, quality); });
+  // Diferencia entre dos colores, por canal.
   const distance = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]));
 
+  // Crea un lienzo del tamaño pedido.
   function canvasOf(w, h) {
     const canvas = document.createElement('canvas');
     canvas.width = w;
@@ -33,7 +28,7 @@
     return canvas;
   }
 
-  /** Color de fondo de una foto opaca: el que domina en el marco de 2 px del borde, o null si el borde es variado. */
+  // Color de fondo de una foto: el que domina en el borde, o null si el borde es variado.
   function flatBackground(data, w, h) {
     const ring = [];
     const push = (x, y) => { const i = (y * w + x) * 4; ring.push([data[i], data[i + 1], data[i + 2]]); };
@@ -46,7 +41,7 @@
     return near / ring.length >= BG_SHARE ? median : null;
   }
 
-  /** Caja que encierra la pieza en el mapa: filas y columnas con al menos MIN_HITS píxeles que no son fondo. */
+  // Caja que encierra la pieza: filas y columnas con suficientes píxeles que no son fondo.
   function contentBox(w, h, isPiece) {
     const rows = new Uint32Array(h);
     const cols = new Uint32Array(w);
@@ -63,7 +58,7 @@
     return { x: left, y: top, w: last(cols) - left + 1, h: last(rows) - top + 1 };
   }
 
-  /** Mide la foto: qué tipo es, si es un recorte y dónde está la pieza (en píxeles de la foto original). */
+  // Mide la foto: qué tipo es, si es un recorte y dónde está la pieza.
   function measure(bitmap) {
     const k = Math.min(1, PROBE / Math.max(bitmap.width, bitmap.height));
     const w = Math.max(1, Math.round(bitmap.width * k));
@@ -90,10 +85,8 @@
       }
     }
     if (!box) {
-      // sin pieza que encontrar (todo transparente o todo fondo): se deja la foto entera
       return { mode: cutout ? 'recorte' : 'escena', cutout, background: null, crop: { x: 0, y: 0, w: bitmap.width, h: bitmap.height } };
     }
-    // a la escala original, con un píxel del mapa de margen para no comerse el borde de la pieza
     const sx = Math.max(0, Math.floor((box.x - 1) / k));
     const sy = Math.max(0, Math.floor((box.y - 1) / k));
     const ex = Math.min(bitmap.width, Math.ceil((box.x + box.w + 1) / k));
@@ -101,7 +94,7 @@
     return { mode, cutout, background, crop: { x: sx, y: sy, w: ex - sx, h: ey - sy } };
   }
 
-  /** Lienzo final: la pieza centrada, con el mismo aire en los cuatro lados y el lado mayor en `side` (o menos). */
+  // Lienzo final: la pieza centrada, con el mismo aire en los cuatro lados.
   function frame(bitmap, { mode, background, crop }, { air: wanted = AIR, side = SIDE } = {}) {
     const air = mode === 'escena' ? 0 : wanted;
     const scale = Math.min(1, (side * (1 - 2 * air)) / Math.max(crop.w, crop.h));
@@ -120,6 +113,7 @@
     return canvas;
   }
 
+  // Prepara una foto para subirla: la encuadra y la comprime hasta que pese menos del máximo.
   async function prepare(file) {
     let bitmap;
     try {
@@ -137,20 +131,16 @@
     for (const q of [0.74, 0.6, 0.45]) {
       if (blob && blob.size <= MAX_BYTES) break;
       const type = blob?.type === 'image/webp' ? 'image/webp' : 'image/jpeg';
-      if (type === 'image/jpeg') cutout = false; // el JPG no guarda transparencia
+      if (type === 'image/jpeg') cutout = false;
       blob = await encode(canvas, type, q);
     }
     if (!blob || blob.size > MAX_BYTES) throw new Error('pesa demasiado incluso optimizada');
     return { blob, cutout, width: canvas.width, height: canvas.height, mode: shape.mode, crop: shape.crop };
   }
 
-  /*
-   * Al mostrar: la foto recortada al contorno de la pieza (sin margen transparente ni fondo liso y sin aire: el
-   * marco del visor pone el suyo), como blob local. Así también las fotos subidas antes de encuadrar al subir
-   * ocupan todo su marco. Si no hay nada que recortar, es una foto con escenario o algo falla, devuelve la misma
-   * url. Se calcula una sola vez por url.
-   */
+  // Fotos ya recortadas para mostrar, guardadas por URL.
   const views = new Map();
+  // Recorta la foto al contorno de la pieza, sin margen ni fondo liso.
   async function trim(url) {
     const res = await fetch(url);
     if (!res.ok) return url;
@@ -169,6 +159,7 @@
       bitmap.close?.();
     }
   }
+  // Devuelve la versión recortada de una foto, calculándola una sola vez.
   function trimmed(url) {
     if (!url) return Promise.resolve(url);
     if (!views.has(url)) views.set(url, trim(url).catch(() => url));

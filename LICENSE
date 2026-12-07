@@ -1,0 +1,20 @@
+Copyright (c) 2026 Victor Manuel Díaz Ramírez. Todos los derechos reservados.
+
+Este repositorio es público para que se pueda leer como muestra de trabajo.
+Verlo no concede ninguna licencia: sin permiso escrito del autor no se permite
+copiar, modificar, distribuir, publicar, sublicenciar, vender ni usar este
+código, en todo o en parte. Solo aplica lo que permiten los Términos de
+servicio de GitHub para repositorios públicos (verlo y bifurcarlo dentro de
+GitHub).
+
+La marca Dream Zone, su logo, las fotos de producto y los textos de la tienda
+no están licenciados.
+
+Componentes de terceros, cada uno con su propia licencia:
+
+- Pixolde, de jeti: CC BY 4.0. Ver public/assets/fonts/LEEME.txt.
+- Departure Mono, de Helena Zhang: SIL Open Font License 1.1.
+  Ver public/assets/fonts/DepartureMono-OFL.txt.
+- Leaflet 1.9.4: BSD-2-Clause. Ver public/js/vendor/leaflet.LICENSE.txt.
+- Logos de redes sociales de Simple Icons: CC0 1.0.
+- Dependencias de npm: la licencia de cada paquete, en package-lock.json.

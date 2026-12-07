@@ -1,16 +1,4 @@
-/*
- * Simula la respuesta de Wompi a un pedido, SIN cobrar, para probar la lógica de pagos de punta a punta.
- *   npm run pago:simular                                → lista los pedidos que esperan pago
- *   npm run pago:simular -- DZ261016-ABC123             → lo aprueba, como si Wompi dijera APPROVED
- *   npm run pago:simular -- DZ261016-ABC123 rechazado   → también: anulado · error · proceso (Nequi/PSE esperando)
- *   npm run pago:simular -- DZ261016-ABC123 deshacer    → borra un pedido simulado y devuelve existencias y XP
- *   npm run pago:simular -- recibos correo@x.com 15     → 15 recibos pagados de DEMOSTRACIÓN en esa credencial, con
- *                                                         precios reales pero sin mover existencias, carrito ni XP
- *   npm run pago:simular -- recibos correo@x.com borrar → borra los recibos de demostración de esa credencial
- * Pasa por applyTransaction, igual que el aviso real de Wompi: aprobar descuenta existencias (por talla), saca lo
- * comprado del carrito y suma el XP de la compra. El pedido queda marcado «simulado»: en Curaduría › Pedidos se ve
- * que no entró dinero, para no despacharlo.
- */
+// Simula la respuesta de Wompi a un pedido, sin cobrar, para probar los pagos de punta a punta.
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { getDb, closeDb } from '../lib/mongodb.js';
 import { COLLECTIONS, hasSizes } from '../lib/catalog.js';
@@ -20,7 +8,7 @@ import { email as emailField } from '../lib/validate.js';
 import { mailPaidOrder } from '../lib/order-mail.js';
 import { mailEnabled } from '../lib/mailer.js';
 
-/** URL de la tienda para los enlaces de los correos (la de producción si está en APP_URL, si no la local). */
+// URL de la tienda para los enlaces de los correos.
 const BASE = (process.env.APP_URL || `http://localhost:${process.env.PORT || 3000}`).replace(/\/+$/, '');
 
 const OUTCOMES = { aprobado: 'APPROVED', rechazado: 'DECLINED', anulado: 'VOIDED', error: 'ERROR', proceso: 'PENDING' };
@@ -32,12 +20,13 @@ const [refRaw, actionRaw = 'aprobado'] = process.argv.slice(2);
 
 const money = (cents) => `$${Math.round(cents / 100).toLocaleString('es-CO')}`;
 const when = (d) => d.toLocaleString('es-CO', { timeZone: 'America/Bogota', dateStyle: 'short', timeStyle: 'short' });
+// Nombre de una pieza con su talla, si tiene.
 const label = (key) => {
   const [slug, size] = key.split('|');
   return size ? `${slug} (talla ${size})` : slug;
 };
 
-/** Las unidades que mueve un pedido: «slug» o «slug|talla» → cantidad (igual que fulfil en lib/orders.js). */
+// Unidades que mueve un pedido, por pieza y talla.
 function unitsOf(order) {
   const need = new Map();
   const add = (key, qty) => need.set(key, (need.get(key) ?? 0) + qty);
@@ -48,7 +37,7 @@ function unitsOf(order) {
   return need;
 }
 
-/** Existencias actuales de esas unidades (la talla si la hay). */
+// Existencias actuales de esas unidades.
 async function stockOf(db, keys) {
   const slugs = [...new Set(keys.map((k) => k.split('|')[0]))];
   const products = await db.collection(COLLECTIONS.products).find({ slug: { $in: slugs } }).toArray();
@@ -60,6 +49,7 @@ async function stockOf(db, keys) {
   }));
 }
 
+// Lista los pedidos que esperan pago.
 async function listPending(db) {
   const list = await db.collection(COLLECTIONS.orders).find({ status: 'pending' }).sort({ createdAt: -1 }).limit(15).toArray();
   if (!list.length) {
@@ -74,6 +64,7 @@ async function listPending(db) {
   console.log(USAGE);
 }
 
+// Aplica un resultado simulado (aprobado, rechazado, anulado o error) como si viniera de Wompi.
 async function simulate(db, order, status) {
   if (order.status !== 'pending') throw new Error(`${order.reference} ya está «${order.status}»: solo se simulan pedidos pendientes.`);
   const real = order.wompi?.transactionId && !order.wompi.transactionId.startsWith(SIM);
@@ -103,7 +94,6 @@ async function simulate(db, order, status) {
     if (after.stockIssues?.length) console.log(`  ¡sin existencias suficientes!: ${after.stockIssues.join(', ')} (la curaduría lo ve en el pedido)`);
     console.log(`  carrito: ${order.cartId ? 'lo comprado salió del carrito' : 'el pedido no tenía carrito'}`);
     console.log(`  XP de la compra: ${order.userId ? `+${after.xp} (purchaseXp ${xpBefore} → ${xpBefore + after.xp})` : 'no suma, se compró sin credencial'}`);
-    // como un pago real: confirmación a quien compró y aviso a la curaduría (marcado «simulado»)
     const mail = await mailPaidOrder(db, after, BASE);
     console.log(`  correos: ${!mailEnabled() ? 'el SMTP no está configurado, no sale ninguno'
       : `${mail.customer ? `confirmación a ${order.customer.email}` : 'sin confirmación'} · aviso a ${mail.staff} ${mail.staff === 1 ? 'curador' : 'curadores'}`}`);
@@ -112,7 +102,7 @@ async function simulate(db, order, status) {
   console.log(`  para deshacerlo: npm run pago:simular -- ${order.reference} deshacer`);
 }
 
-/* ---------- Recibos de demostración ---------- */
+// Recibos de demostración: ciudades, medios de pago y referencias de ejemplo.
 const DEMO_PLACES = [
   { region: 'Bogotá D.C.', city: 'Bogotá', address: 'Calle 85 # 11-53' },
   { region: 'Antioquia', city: 'Medellín', address: 'Carrera 43A # 7-50' },
@@ -122,11 +112,11 @@ const DEMO_PLACES = [
   { region: 'Risaralda', city: 'Pereira', address: 'Carrera 8 # 21-30' },
 ];
 const DEMO_METHODS = ['CARD', 'NEQUI', 'PSE', 'DAVIPLATA', 'BANCOLOMBIA_TRANSFER'];
-const REF_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // igual que newReference en lib/orders.js
+const REF_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const pick = (list) => list[randomInt(list.length)];
 const DAY = 86_400_000;
 
-/** Recibos pagados repartidos en los últimos meses: los 2 más nuevos por despachar, el resto ya enviados con su guía. */
+// Crea recibos pagados repartidos en los últimos meses, para ver la credencial y Pedidos con datos.
 async function demoReceipts(db, mailRaw, countRaw) {
   let mail;
   try {
@@ -159,7 +149,7 @@ async function demoReceipts(db, mailRaw, countRaw) {
     });
     const pickup = randomInt(5) === 0;
     const delivery = pickup ? { method: 'tienda' } : { method: 'envio', ...pick(DEMO_PLACES), details: '' };
-    const quote = await quoteCart(db, { items, user, delivery }); // precios, beneficio de nivel y envío de verdad
+    const quote = await quoteCart(db, { items, user, delivery });
     const shipped = i >= 2;
     const carrier = pick(CARRIERS.filter((c) => c.id !== 'otra'));
     const tail = Array.from({ length: 6 }, () => REF_ALPHABET[randomInt(REF_ALPHABET.length)]).join('');
@@ -176,7 +166,6 @@ async function demoReceipts(db, mailRaw, countRaw) {
       perks: quote.perks,
       customer: { name: user.name, email: user.email, phone: '3001234567', idType: 'CC', idNumber: '1020304050' },
       delivery,
-      notes: '',
       lines: quote.lines.map(({ problem, ...l }) => l),
       subtotalCents: quote.subtotalCents,
       discountCents: quote.discountCents,
@@ -191,7 +180,7 @@ async function demoReceipts(db, mailRaw, countRaw) {
       stockIssues: [],
       wompi: { transactionId: `${SIM}DEMO-${Date.now()}-${i}`, status: 'APPROVED', method: pick(DEMO_METHODS), message: null, at: paidAt },
       simulated: true,
-      demo: true, // no movió existencias, carrito ni XP: «deshacer» y «borrar» no devuelven nada
+      demo: true,
     });
   }
   await orders.insertMany(docs);
@@ -202,11 +191,12 @@ async function demoReceipts(db, mailRaw, countRaw) {
   console.log(`  para quitarlos: npm run pago:simular -- recibos ${mail} borrar`);
 }
 
+// Deshace una simulación: devuelve las existencias y el XP, y borra el pedido simulado.
 async function undo(db, order) {
   if (!order.simulated) throw new Error(`${order.reference} no es un pedido simulado: este comando solo deshace simulaciones.`);
   if (order.status === 'approved' && !order.demo) {
     const products = db.collection(COLLECTIONS.products);
-    const missed = new Set(order.stockIssues ?? []); // lo que no se pudo descontar tampoco se devuelve
+    const missed = new Set(order.stockIssues ?? []);
     for (const [key, qty] of unitsOf(order)) {
       if (missed.has(label(key))) continue;
       const [slug, size] = key.split('|');
@@ -225,6 +215,7 @@ async function undo(db, order) {
   console.log(`> ${order.reference} (${order.status}) borrado. Lo que salió del carrito no vuelve: añádelo otra vez si quieres repetir la prueba.`);
 }
 
+// Sin argumentos lista los pedidos pendientes; con una referencia simula el resultado pedido.
 async function main() {
   const db = await getDb();
   if (!refRaw) return listPending(db);

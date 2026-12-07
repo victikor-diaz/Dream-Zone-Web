@@ -1,3 +1,4 @@
+// Pagos con Wompi: cotizar, crear el pedido, consultar su estado y recibir los avisos de Wompi.
 import { timingSafeEqual } from 'node:crypto';
 import { waitUntil } from '@vercel/functions';
 import { route, readJson, HttpError, CACHE, assertSameOrigin, clientIp, queryString } from '../../lib/http.js';
@@ -14,29 +15,13 @@ import {
   DEPARTMENTS, ID_TYPES, OPEN_STATUSES, checkoutInput, quoteCart, createOrder, keyMatches, applyTransaction, toPublicOrder, shippingOptionId,
 } from '../../lib/orders.js';
 
-/*
- * Pago con Wompi.
- *   GET  /api/checkout/quote?method=envio|tienda&region=&city=&option= → cotización del carrito (precios, nivel,
- *                                                          envío con las opciones de transportadora, total)
- *   GET  /api/checkout/places                             → los municipios de cada departamento (lista oficial del DANE)
- *   POST /api/checkout/create { customer, delivery, notes } → crea el pedido (exige sesión) y devuelve el enlace a Wompi
- *   GET  /api/checkout/status?ref=&k=&id=                 → estado del pedido (consulta a Wompi si sigue pendiente) y `checked`
- *   GET  /api/checkout/mine?page=                         → lo pagado por la credencial con sesión, de 5 en 5, y sus totales
- *   GET  /api/checkout/conciliar                          → Vercel Cron (vercel.json): pregunta a Wompi por los pedidos abiertos
- *   POST /api/checkout/wompi                              → aviso de Wompi (URL de eventos del panel de Wompi)
- *
- * Un pago aprobado se confirma por cualquiera de estos caminos, sin depender de que quien compra vuelva a la tienda
- * (en el celular Wompi no siempre ofrece volver): el aviso de Wompi, al instante; la conciliación, cada 5 minutos; y
- * la consulta a Wompi al abrir el recibo o «Mis pedidos».
- */
-
 const MIN = 60 * 1000;
-const OPEN_DAYS = 7; // hasta cuándo se le sigue preguntando a Wompi por un pedido sin resolver
-const SWEEP_MAX = 40; // pedidos por pasada de la conciliación
-const SWEEP_MS = 30 * 1000; // lo que queda sin revisar sigue en la siguiente pasada
-const MINE_MAX = 3; // pedidos abiertos que se revisan al abrir «Mis pedidos»
+const OPEN_DAYS = 7;
+const SWEEP_MAX = 40;
+const SWEEP_MS = 30 * 1000;
+const MINE_MAX = 3;
 
-/** Las líneas del carrito de esta cookie, sin las de piezas o drops que ya se borraron (`removed`: cuántas salieron). */
+// Líneas del carrito de esta cookie, sin las piezas o drops que ya se borraron.
 async function cartItems(db, req) {
   const cartId = readCartId(req);
   const cart = cartId ? await db.collection(COLLECTIONS.carts).findOne({ _id: cartId }) : null;
@@ -44,9 +29,9 @@ async function cartItems(db, req) {
   return { cartId, items, removed };
 }
 
-const MINE_PAGE = 5; // recibos por página en «Mis pedidos»: así nunca empujan hacia abajo el resto de la credencial
+const MINE_PAGE = 5;
 
-/** Correos del pago aprobado (confirmación a quien compró y aviso a la curaduría), después de responder. */
+// Manda los correos del pago aprobado: al comprador y a la curaduría.
 function confirmByMail(req, order) {
   if (order?.status !== 'approved' || !mailEnabled() || (order.mailedAt && order.staffMailedAt)) return;
   waitUntil((async () => {
@@ -58,7 +43,7 @@ function confirmByMail(req, order) {
   })());
 }
 
-/** Pedidos reales sin resolver y recientes, el más nuevo primero (los simulados no existen en Wompi). */
+// Pedidos reales sin resolver y recientes, el más nuevo primero.
 const openOrders = (db, match, max) => db.collection(COLLECTIONS.orders)
   .find({
     ...match,
@@ -71,7 +56,7 @@ const openOrders = (db, match, max) => db.collection(COLLECTIONS.orders)
   .limit(max)
   .toArray();
 
-/** Vercel Cron manda `Authorization: Bearer $CRON_SECRET`; sin ese secreto configurado nadie entra. */
+// Solo deja pasar a Vercel Cron, que manda el CRON_SECRET.
 function assertCron(req) {
   const secret = process.env.CRON_SECRET;
   const got = Buffer.from(String(req.headers.authorization ?? ''));
@@ -79,35 +64,32 @@ function assertCron(req) {
   if (!secret || got.length !== want.length || !timingSafeEqual(got, want)) throw new HttpError(401, 'No autorizado.');
 }
 
-/**
- * Pregunta a Wompi por un pedido sin resolver: por el id de la transacción y por su referencia, porque un
- * rechazo puede tener un reintento aprobado después.
- * `checked` dice si Wompi respondió de verdad: solo entonces «sin transacción» significa «no ha pagado».
- */
+// Pregunta a Wompi por un pedido sin resolver, por el id de la transacción y por su referencia.
 async function refresh(db, cfg, order, txId) {
   if (!OPEN_STATUSES.includes(order.status)) return { order, checked: true };
   if (!cfg) return { order, checked: false };
   try {
     let tx = txId ? await getTransaction(cfg, txId) : null;
-    if (tx?.reference !== order.reference) tx = null; // un id de otra compra no cambia este pedido
+    if (tx?.reference !== order.reference) tx = null;
     if (tx?.status !== 'APPROVED') tx = (await transactionFor(cfg, order.reference)) ?? tx;
     const current = tx ? (await applyTransaction(db, tx)) ?? order : order;
-    return { order: current, checked: Boolean(tx || cfg.privateKey) }; // sin llave privada no se puede buscar por referencia
+    return { order: current, checked: Boolean(tx || cfg.privateKey) };
   } catch (err) {
     console.error('[checkout] consulta a Wompi:', err.message);
-    return { order, checked: false }; // se reintenta en la próxima consulta
+    return { order, checked: false };
   }
 }
 
+// Acciones por método: cada una responde en /api/checkout/<acción>.
 const ACTIONS = {
   GET: {
+    // Cotiza el carrito: precios, descuento por nivel y envío.
     async quote({ req, res, db }) {
       const auth = await currentUser(db, req);
       const { items, removed } = await cartItems(db, req);
       const method = queryString(req, 'method') === 'tienda' ? 'tienda' : 'envio';
       const region = queryString(req, 'region');
       const city = (queryString(req, 'city') ?? '').trim().replace(/\s+/g, ' ').slice(0, 60);
-      // con la ciudad, el envío se cotiza en vivo con las transportadoras; `option` es la que eligió quien compra
       const delivery = {
         method,
         region: DEPARTMENTS.includes(region) ? region : null,
@@ -117,7 +99,7 @@ const ACTIONS = {
       const quote = await quoteCart(db, { items, user: auth?.user ?? null, delivery });
       res.status(200).json({
         quote,
-        removed, // líneas de piezas borradas que se acaban de quitar del carrito
+        removed,
         ready: Boolean(wompiConfig()),
         departments: DEPARTMENTS,
         idTypes: ID_TYPES,
@@ -125,12 +107,13 @@ const ACTIONS = {
       });
     },
 
-    /** Para la lista del campo «ciudad»: no cambia, así que la CDN la guarda un día. */
+    // Municipios de cada departamento, de la lista oficial del DANE.
     async places({ res }) {
       res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800');
       res.status(200).json({ cities: CITY_NAMES });
     },
 
+    // Estado de un pedido; si sigue pendiente, le pregunta a Wompi.
     async status({ req, res, db }) {
       const reference = String(queryString(req, 'ref') ?? '');
       const order = /^DZ\d{6}-[A-Z2-9]{6}$/.test(reference)
@@ -145,7 +128,7 @@ const ACTIONS = {
       res.status(200).json({ order: toPublicOrder(current), checked });
     },
 
-    /** Por si el aviso de Wompi se perdió y quien pagó no volvió: aquí se aprueba, se avisa y se descuenta igual. */
+    // Vercel Cron: cada 5 minutos revisa con Wompi los pedidos abiertos.
     async conciliar({ req, res, db }) {
       assertCron(req);
       const cfg = wompiConfig();
@@ -167,15 +150,15 @@ const ACTIONS = {
       res.status(200).json({ open: list.length, checked, approved });
     },
 
+    // Lo pagado por la credencial con sesión, de 5 en 5, con sus totales.
     async mine({ req, res, db }) {
       const { user } = await requireUser(db, req);
       const cfg = wompiConfig();
-      // lo que se acaba de pagar aparece aquí aunque ni el aviso ni la conciliación hayan pasado todavía
       const open = cfg ? await openOrders(db, { userId: user._id }, MINE_MAX) : [];
       const fresh = await Promise.all(open.map((order) => refresh(db, cfg, order)));
       fresh.forEach(({ order }) => confirmByMail(req, order));
       const orders = db.collection(COLLECTIONS.orders);
-      const filter = { userId: user._id, status: 'approved' }; // «Mis pedidos» es lo pagado
+      const filter = { userId: user._id, status: 'approved' };
       const [totals] = await orders.aggregate([
         { $match: filter },
         { $group: { _id: null, count: { $sum: 1 }, totalCents: { $sum: '$totalCents' }, xp: { $sum: { $ifNull: ['$xp', 0] } } } },
@@ -189,12 +172,13 @@ const ACTIONS = {
   },
 
   POST: {
+    // Crea el pedido (exige sesión) y devuelve el enlace de pago de Wompi.
     async create({ req, res, db }) {
       assertSameOrigin(req);
       await limit(db, `checkout:${clientIp(req)}`, { max: 20, windowMs: 15 * MIN });
       const cfg = wompiConfig();
       if (!cfg) throw new HttpError(503, 'Los pagos en línea aún no están configurados. Escríbenos y te ayudamos.');
-      const { user } = await requireUser(db, req); // pagar exige credencial con sesión
+      const { user } = await requireUser(db, req);
       const input = checkoutInput(readJson(req));
       const { cartId, items } = await cartItems(db, req);
       const { order, key } = await createOrder(db, { cartId, items, user, input });
@@ -203,16 +187,12 @@ const ACTIONS = {
       res.status(201).json({
         reference: order.reference,
         totalCents: order.totalCents,
-        statusPath, // para volver al estado del pedido si se cierra la pestaña de Wompi
+        statusPath,
         url: checkoutUrl(cfg, { reference: order.reference, amountInCents: order.totalCents, redirectUrl, customer: order.customer, delivery: order.delivery }),
       });
     },
 
-    /**
-     * Wompi avisa cada cambio de una transacción. El aviso tiene que venir firmado con el secreto de eventos
-     * y, aun así, no se cree su contenido: se pide la transacción a la API de Wompi y se aplica esa. Así un
-     * aviso falso no aprueba nada aunque alguien conociera el secreto.
-     */
+    // Aviso de Wompi: revisa la firma y aplica la transacción que devuelve la API de Wompi.
     async wompi({ req, res, db }) {
       const cfg = wompiConfig();
       const event = readJson(req);
@@ -224,10 +204,9 @@ const ACTIONS = {
           tx = await findTransaction(cfg, String(sent.id), sent.reference ? String(sent.reference) : null);
         } catch (err) {
           console.error('[checkout] confirmar el aviso con Wompi:', err.message);
-          throw new HttpError(503, 'No pudimos confirmar la transacción con Wompi; reintenta.'); // Wompi reenvía el aviso
+          throw new HttpError(503, 'No pudimos confirmar la transacción con Wompi; reintenta.');
         }
         if (!tx) {
-          // responder 200 aquí perdería el aviso para siempre: con un error, Wompi lo reenvía
           console.error('[checkout] Wompi no devolvió la transacción del aviso:', sent.id, sent.reference);
           throw new HttpError(503, 'No encontramos la transacción en Wompi; reintenta.');
         }
@@ -238,6 +217,7 @@ const ACTIONS = {
   },
 };
 
+// Busca la acción de la URL y la ejecuta.
 async function dispatch(req, res) {
   res.setHeader('Cache-Control', CACHE.none);
   const name = queryString(req, 'action');

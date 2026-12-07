@@ -1,10 +1,4 @@
-/*
- * Carga datos de ejemplo e índices en MongoDB.
- *   npm run seed        → índices + inserta lo que falte (no pisa piezas ni drops editados)
- *   npm run seed:fresh  → vacía products (y sus imágenes) / drops y los vuelve a crear;
- *                         OJO: también borra las piezas creadas en la curaduría
- * Carritos, suscriptores, pedidos especiales y cuentas nunca se borran desde aquí.
- */
+// Carga índices y datos de ejemplo en MongoDB: npm run seed (sin pisar lo editado) o npm run seed:fresh (borra y recrea piezas y drops).
 import { getDb, closeDb } from '../lib/mongodb.js';
 import { ensureIndexes } from '../lib/indexes.js';
 import { COLLECTIONS } from '../lib/catalog.js';
@@ -12,12 +6,12 @@ import { products, drop } from './seed-data.js';
 
 const fresh = process.argv.includes('--fresh');
 
+// Crea los índices e inserta las piezas y el drop que falten.
 async function main() {
   const db = await getDb();
   console.log(`> conectado a "${db.databaseName}"${fresh ? ' (modo --fresh)' : ''}`);
 
   if (fresh) {
-    // las imágenes van con sus piezas: sin productos quedarían huérfanas
     for (const name of [COLLECTIONS.products, COLLECTIONS.media, COLLECTIONS.drops]) {
       await db.collection(name).deleteMany({});
     }
@@ -27,7 +21,6 @@ async function main() {
   await ensureIndexes(db);
   console.log('> índices listos');
 
-  // Solo inserta las piezas que faltan: lo editado en la curaduría nunca se pisa.
   const productOps = products.map((fields) => ({
     updateOne: {
       filter: { slug: fields.slug },
@@ -38,7 +31,6 @@ async function main() {
   const p = await db.collection(COLLECTIONS.products).bulkWrite(productOps);
   console.log(`> productos: ${p.upsertedCount} nuevos (los existentes no se tocan)`);
 
-  // solo si no existe: un drop editado en la curaduría no se pisa
   const { code, ...dropFields } = drop();
   const now = new Date();
   await db.collection(COLLECTIONS.drops).updateOne(

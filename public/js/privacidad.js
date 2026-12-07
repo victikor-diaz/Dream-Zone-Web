@@ -1,23 +1,21 @@
-/*
- * Política de privacidad: el responsable, su documento, el correo, el teléfono y el proveedor de factura electrónica
- * los edita la curaduría (Página › Política de privacidad); domicilio y dirección salen de «Visítanos». La versión y
- * la fecha van en el HTML, con el texto. Si /api/site no responde, rige el HTML.
- */
+// Página de privacidad: llena los datos del responsable desde la curaduría y marca en el índice la sección que se lee.
 (() => {
   'use strict';
 
   const $$ = (sel) => Array.from(document.querySelectorAll(sel));
-  const UNSET = /^por definir$/i; // mientras diga eso, queda el texto del HTML (o se oculta la línea del documento)
+  const UNSET = /^por definir$/i;
+  // Pone un dato en todos los lugares de la página que lo muestran.
   const fill = (key, value) => $$(`[data-p="${key}"]`).forEach((el) => { el.textContent = value; });
+  // Devuelve el dato si ya está definido; «por definir» cuenta como vacío.
   const given = (value) => {
     const s = String(value ?? '').trim();
     return s && !UNSET.test(s) ? s : '';
   };
 
+  // Llena los datos del responsable y oculta las líneas que no tienen dato.
   function apply(site) {
     const p = site?.privacidad ?? {};
     const v = site?.visita ?? {};
-    // sin teléfono queda «Aún no contamos con línea telefónica»; sin proveedor de factura, la frase genérica
     ['owner', 'email', 'phone', 'billing'].forEach((key) => { if (given(p[key])) fill(key, given(p[key])); });
     if (given(p.email)) $$('[data-p-href="email"]').forEach((a) => { a.href = `mailto:${given(p.email)}`; });
     if (v.address) fill('address', v.address);
@@ -30,18 +28,15 @@
   fetch('/api/site', { headers: { Accept: 'application/json' } })
     .then((res) => (res.ok ? res.json() : null))
     .then((data) => { if (data?.site) apply(data.site); })
-    .catch(() => { /* sin API: quedan los datos del HTML */ });
+    .catch(() => {   });
 
-  /*
-   * El índice marca la sección que se está leyendo: la última cuyo inicio ya pasó el primer tercio de la pantalla
-   * (o la última de todas al llegar al final). La que se toca en el índice queda marcada aunque, por ser corta, no
-   * alcance a subir hasta arriba, hasta que la persona vuelva a mover la página.
-   */
+  // El índice marca la sección que se está leyendo.
   const links = $$('.legal__toc a');
   const sections = links.map((a) => document.getElementById(a.getAttribute('href').slice(1)));
   if (!links.length || sections.some((s) => !s)) return;
   let picked = null;
   let queued = false;
+  // Marca la última sección cuyo inicio ya pasó el primer tercio de la pantalla.
   function mark() {
     queued = false;
     let current = null;
@@ -53,6 +48,7 @@
       else a.removeAttribute('aria-current');
     });
   }
+  // Agrupa los avisos del scroll en uno por cuadro.
   const queue = () => { if (!queued) { queued = true; requestAnimationFrame(mark); } };
   links.forEach((a, i) => a.addEventListener('click', () => { picked = sections[i]; queue(); }));
   ['wheel', 'touchstart', 'keydown'].forEach((type) => window.addEventListener(type, () => { picked = null; }, { passive: true }));

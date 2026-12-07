@@ -1,3 +1,4 @@
+// Curaduría: una sola función para todos los módulos del panel; solo entran admins.
 import { route, HttpError, CACHE, assertSameOrigin, queryString } from '../../lib/http.js';
 import { getDb } from '../../lib/mongodb.js';
 import { requireAdmin } from '../../lib/auth.js';
@@ -9,14 +10,10 @@ import team from '../../lib/admin/team.js';
 import orders from '../../lib/admin/orders.js';
 import sala from '../../lib/admin/sala.js';
 
-/*
- * Curaduría (solo admins): una sola función para todos los módulos del panel.
- *   /api/admin/products · site · drops · orders · sala · inbox · team
- * Cada recurso exporta sus métodos ({ req, res, db, auth }); aquí se comprueba la sesión,
- * el rol y, en las mutaciones, el origen de la petición.
- */
+// Cada módulo exporta sus métodos GET, POST, PUT o DELETE.
 const RESOURCES = { products, site, drops, orders, sala, inbox, team };
 
+// Busca el módulo de la URL, exige sesión de admin y llama al método pedido.
 async function dispatch(req, res) {
   res.setHeader('Cache-Control', CACHE.none);
   const name = queryString(req, 'resource');
