@@ -1,8 +1,3 @@
-/*
- * Prueba el correo (SMTP) sin tocar la tienda: inicia sesión en el servidor de correo y manda un mensaje de prueba.
- *   npm run correo:probar -- tu@correo.com
- * Si falla, explica qué revisar (lo más común con Gmail: usar la contraseña normal en vez de una de aplicación).
- */
 import { mailEnabled, sendMail } from '../lib/mailer.js';
 
 const to = (process.argv[2] ?? '').trim();

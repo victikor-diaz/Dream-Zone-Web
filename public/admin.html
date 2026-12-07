@@ -10,7 +10,9 @@
   <link rel="icon" type="image/png" href="assets/img/favicon-64.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,400;0,500;0,600;1,400&family=Instrument+Serif:ital@0;1&family=Silkscreen:wght@400;700&display=swap">
+  <link rel="preload" href="/assets/fonts/Pixolde-Bold.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="preload" href="/assets/fonts/DepartureMono-Regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&display=swap">
   <link rel="stylesheet" href="css/styles.css?v=20261028">
   <link rel="stylesheet" href="css/admin.css?v=20261018">
   <script>document.documentElement.classList.add('js')</script>
@@ -21,7 +23,6 @@
 </head>
 <body class="cur-page">
 
-<!-- Sprite: copia de las ilustraciones de index.html (mantener sincronizadas) -->
 <svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false">
   <defs>
     <linearGradient id="g-dz" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="120" y2="120">
@@ -44,7 +45,7 @@
     <path d="M60 10l43 25v50l-43 25-43-25V35z" style="fill:var(--ill-bg)"/>
     <path d="M60 30 30 80h60z"/>
     <path d="M60 10v20M60 30l43 5M60 30 17 35M30 80 17 35M30 80 17 85M30 80l30 30M90 80l13-45M90 80l13 5M90 80l-30 30"/>
-    <text x="60" y="70" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="15" font-weight="600" fill="currentColor" stroke="none">20</text>
+    <text x="60" y="70" text-anchor="middle" font-family="Departure Mono, monospace" font-size="15" font-weight="600" fill="currentColor" stroke="none">20</text>
   </symbol>
   <symbol id="i-book" viewBox="0 0 120 120">
     <path d="M84 18l8 6v84l-8-6M92 108H38l-8-6"/>
@@ -77,12 +78,12 @@
   <symbol id="i-cart" viewBox="0 0 120 120">
     <path d="M30 16h60v76l-8 10H38l-8-10z" style="fill:var(--ill-bg)"/>
     <path d="M38 26h44v40H38zM44 76h32v8H44zM42 102v8M50 102v8M58 102v8M66 102v8M74 102v8"/>
-    <text x="60" y="52" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="14" font-weight="600" fill="currentColor" stroke="none">DQ</text>
+    <text x="60" y="52" text-anchor="middle" font-family="Departure Mono, monospace" font-size="14" font-weight="600" fill="currentColor" stroke="none">DQ</text>
   </symbol>
   <symbol id="i-shirt" viewBox="0 0 120 120">
     <path d="M44 20 20 32l8 20 10-4v54h44V48l10 4 8-20-24-12q-4 10-16 10T44 20z" style="fill:var(--ill-bg)"/>
     <path d="M38 48v-8M82 48v-8"/>
-    <text x="60" y="74" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="15" font-weight="600" fill="currentColor" stroke="none">DZ</text>
+    <text x="60" y="74" text-anchor="middle" font-family="Departure Mono, monospace" font-size="15" font-weight="600" fill="currentColor" stroke="none">DZ</text>
   </symbol>
   <symbol id="i-meeple" viewBox="0 0 120 120">
     <circle cx="50" cy="32" r="11"/>
@@ -100,7 +101,7 @@
     <path d="M96 80h14q10 0 10 5t-10 5H96z" style="fill:var(--ill-bg)"/>
     <circle cx="60" cy="29" r="3.5"/>
     <path d="M60 33q-14 18-12 47M60 33q16 16 18 47M28 60q4-12 13-18"/>
-    <text x="63" y="70" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="12" font-weight="600" fill="currentColor" stroke="none">DZ</text>
+    <text x="63" y="70" text-anchor="middle" font-family="Departure Mono, monospace" font-size="12" font-weight="600" fill="currentColor" stroke="none">DZ</text>
   </symbol>
   <symbol id="i-wallet" viewBox="0 0 120 120">
     <g transform="rotate(-12 60 32)">
@@ -116,7 +117,7 @@
     <path d="M38 48V32a22 22 0 0 1 44 0v16M46 48V34a14 14 0 0 1 28 0v14"/>
     <path d="M22 46h76l-7 64H29z" style="fill:var(--ill-bg)"/>
     <path d="M30 58h60"/>
-    <text x="60" y="88" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="16" font-weight="600" fill="currentColor" stroke="none">DZ</text>
+    <text x="60" y="88" text-anchor="middle" font-family="Departure Mono, monospace" font-size="16" font-weight="600" fill="currentColor" stroke="none">DZ</text>
   </symbol>
 
   <symbol id="u-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
@@ -138,7 +139,6 @@
   <button class="bar__cart" type="button" id="logout">Salir</button>
 </header>
 
-<!-- Módulos de la curaduría -->
 <nav class="adm-nav" id="adm-nav" aria-label="Módulos de la curaduría" hidden>
   <a href="#piezas" data-tab="piezas"><span class="mono">01</span>Piezas</a>
   <a href="#pagina" data-tab="pagina"><span class="mono">02</span>Página</a>
@@ -148,7 +148,6 @@
   <a href="#equipo" data-tab="equipo"><span class="mono">06</span>Equipo</a>
 </nav>
 
-<!-- Sin permisos -->
 <section class="gate" id="gate" hidden aria-labelledby="gate-title">
   <p class="px gate__code">acceso 403 · zona restringida</p>
   <h1 class="gate__title" id="gate-title">Esta sala es solo para la <em class="echo" data-text="curaduría">curaduría</em>.</h1>
@@ -159,7 +158,6 @@
 
 <div class="cur adm-view" id="cur" data-view="piezas" hidden>
 
-  <!-- ============ ÍNDICE DE PIEZAS ============ -->
   <aside class="cur__side" aria-labelledby="side-title">
     <header class="cur__head">
       <h1 class="cur__title" id="side-title">Piezas<sup class="mono" id="cur-total">—</sup></h1>
@@ -180,7 +178,6 @@
     <p class="list-status mono muted" id="cur-status" role="status">&gt; cargando piezas<span class="cursor" aria-hidden="true"></span></p>
   </aside>
 
-  <!-- ============ EDITOR ============ -->
   <section class="cur__main" id="editor" aria-label="Editor de la pieza">
     <div class="cur__empty" id="cur-empty">
       <p class="mono muted">Ninguna pieza abierta</p>
@@ -209,7 +206,7 @@
             <legend><span class="mono">01</span>Identidad</legend>
             <div class="fs__grid">
               <label class="fld fld--wide"><span>Nombre</span><input class="fld__big" name="name" type="text" maxlength="80" required></label>
-              <label class="fld fld--wide"><span>Formato · aparece bajo el nombre</span><input name="subtitle" type="text" maxlength="80" placeholder="Figura · Esc. 1/100" required></label>
+              <label class="fld fld--wide"><span>Material · aparece bajo el nombre</span><input name="subtitle" type="text" maxlength="80" placeholder="Goma, cuerina, PVC…" required></label>
               <div class="fld fld--wide"><span class="fld__label" id="lbl-zone">Zona</span><div class="chips chips--zone" role="radiogroup" aria-labelledby="lbl-zone" id="opt-category"></div></div>
               <label class="fld"><span>Identificador (slug)</span><input class="mono" name="slug" type="text" maxlength="80" required spellcheck="false" autocomplete="off"></label>
               <label class="fld"><span>SKU</span><input class="mono" name="sku" type="text" maxlength="24" required spellcheck="false" autocomplete="off"></label>
@@ -237,8 +234,8 @@
                 <div class="sizes-ed__grid" id="sizes-grid"></div>
               </div>
               <p class="fld__hint fld--wide mono" id="stock-hint">Con 0 unidades la pieza se muestra agotada. Para venderla junto con otras más barata, créale un drop.</p>
-              <label class="fld"><span>Peso de la pieza (g) · opcional</span><input name="weight" type="number" min="1" max="50000" step="1" inputmode="numeric" placeholder="400"></label>
-              <p class="fld__hint fld--wide mono">Con él se cotiza el envío con Interrapidísimo (el empaque no se cuenta). Vacío: el peso por pieza de Página › Pago y envíos.</p>
+              <label class="fld"><span>Peso de la pieza (g) · obligatorio para publicar</span><input name="weight" type="number" min="1" max="50000" step="1" inputmode="numeric" placeholder="ej. 250" aria-describedby="weight-hint"></label>
+              <p class="fld__hint fld--wide mono" id="weight-hint">Con él se cotiza el envío con Interrapidísimo (el empaque no se cuenta). Un borrador puede guardarse sin peso; una pieza activa, no.</p>
             </div>
           </fieldset>
 
@@ -279,7 +276,6 @@
           </div>
         </div>
 
-        <!-- Vista previa en vivo -->
         <aside class="pv" aria-label="Vista previa">
           <p class="pv__kicker mono">Vista previa · visor</p>
           <div class="pv__card" id="pv-card">
@@ -306,7 +302,6 @@
   </section>
 </div>
 
-<!-- ============ PÁGINA: textos, zonas y colores ============ -->
 <section class="pg adm-view" id="v-pagina" data-view="pagina" hidden aria-labelledby="pg-title">
   <header class="ed__bar pg__bar">
     <div class="ed__id">
@@ -339,11 +334,8 @@
   </div>
 </section>
 
-<!-- ============ DROPS (lo arma admin-modules.js) ============ -->
 <div class="cur adm-view adm-col" id="v-drops" data-view="drops" hidden></div>
 
-<!-- ============ BUZÓN ============ -->
-<!-- ============ PEDIDOS ============ -->
 <section class="adm-page adm-view" id="v-pedidos" data-view="pedidos" hidden aria-labelledby="pd-title">
   <header class="adm-page__head">
     <div>
@@ -355,7 +347,6 @@
       <button class="btn btn--ghost" type="button" id="pd-refresh">Actualizar</button>
     </div>
   </header>
-  <!-- Compra en la sala física: sumar XP a una credencial y darle las gracias (lib/admin/sala.js) -->
   <section class="sala-xp" id="sala-xp" hidden aria-label="Compra en la sala física">
     <form class="ficha sala-xp__form" id="sala-form" novalidate>
       <div class="ficha__head mono"><span>Compra en la sala · sumar XP</span><span>ficha S</span></div>
@@ -373,7 +364,6 @@
         <span class="mono">Nota · opcional</span>
         <input name="note" type="text" maxlength="120" placeholder="factura nº 123" autocomplete="off">
       </label>
-      <!-- confirmación: nada se suma hasta revisar a quién, cuánto compró y cuánto XP le llega -->
       <div class="sala-xp__confirm" id="sala-confirm" role="alertdialog" aria-labelledby="sala-confirm-title" aria-describedby="sala-confirm-text" tabindex="-1" hidden>
         <p class="sala-xp__confirm-title mono" id="sala-confirm-title">¿Todo bien? Revisa antes de sumar</p>
         <p class="sala-xp__confirm-text" id="sala-confirm-text"></p>
@@ -445,7 +435,6 @@
   <p class="list-status mono muted" id="bz-status" role="status"></p>
 </section>
 
-<!-- ============ EQUIPO ============ -->
 <section class="adm-page adm-view" id="v-equipo" data-view="equipo" hidden aria-labelledby="tm-title">
   <header class="adm-page__head">
     <div>

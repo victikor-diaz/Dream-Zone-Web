@@ -1,0 +1,9 @@
+Pixolde-Bold.ttf (titulares)
+Pixolde, de jeti: https://www.dafont.com/pixolde.font
+Licencia: Creative Commons Atribución 4.0 Internacional (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/
+Se usa sin cambios. El crédito al autor va en el pie de la página (index.html).
+
+DepartureMono-Regular.woff2 (texto de cuerpo)
+Departure Mono 1.500, de Helena Zhang: https://departuremono.com
+Licencia: SIL Open Font License 1.1, el texto completo está en DepartureMono-OFL.txt.
+Se usa sin cambios. La OFL permite usarla y redistribuirla con la licencia al lado, sin venderla sola.

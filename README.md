@@ -4,7 +4,11 @@ Frontend estático (HTML/CSS/JS sin framework) + API en **Node.js** como **Verce
 
 En vivo: **https://dreamzonesh.com**
 
-Diseño: **"Archivo de reliquias"**. Visor fijo a la izquierda y un índice editorial de piezas a la derecha (en móvil el visor es una hoja a pantalla completa). Usa Instrument Serif + IBM Plex Mono, en negro puro, y la copia en degradado desplazada del logo como firma.
+Diseño: **"Archivo de reliquias"**. Visor fijo a la izquierda y un índice editorial de piezas a la derecha (en móvil el visor es una hoja a pantalla completa). Usa dos fuentes pixeladas, autoalojadas en `public/assets/fonts/`, en negro puro:
+- **Titulares:** la serif [Pixolde](https://www.dafont.com/pixolde.font) de jeti (CC BY 4.0, con el crédito en el pie). Sus tamaños caen en múltiplos de 8 px.
+- **Cuerpo:** la monoespaciada [Departure Mono](https://departuremono.com) de Helena Zhang (SIL OFL 1.1, con la licencia junto al archivo). Usa 11 px para etiquetas, 16,5 px para el cuerpo y 22 o 33 px para lo grande, que son los pasos de su grilla.
+
+Con esos tamaños los píxeles se ven nítidos. Las palabras clave de los titulares (como «sueños») van rellenas con el degradado del logo, que corre sin parar como en la credencial Mítica.
 
 **Color:** cada zona es una etiqueta de archivo de color (`--tone`). Las zonas las define la curaduría (nombre, color y orden; se pueden añadir y quitar) y la tienda genera las reglas `[data-zone="…"]` con sus colores. Ese color tiñe la pestaña y el relleno de su fila, el halo del visor, el eco de la pieza y el botón de compra. La curaduría puede darle a cada pieza un color propio. La rareza usa los colores clásicos del botín: común gris, poco común verde, rara azul, épica morada y legendaria naranja.
 
@@ -93,7 +97,7 @@ Cinco módulos, cada uno con su color y su dirección (`/admin.html#pagina`, `#d
 
 Todo se valida dos veces (navegador y servidor), los enlaces solo aceptan `https://`, `mailto:`, `tel:`, `#seccion` o `pagina.html`, y si dos personas editan lo mismo, la segunda en guardar recibe un aviso en lugar de pisar el trabajo de la otra.
 
-**Piezas:** se puede editar todo lo de una pieza: nombre, formato, zona, slug, SKU, precio, precio anterior, etiqueta, existencias (en total o **por talla**: XS a XXL), rareza, color, ilustración, lore, fotos (hasta 8, reordenables, la primera es la portada), estado (activa · borrador · archivada) y fecha de alta. También se pueden crear, duplicar y eliminar piezas.
+**Piezas:** se puede editar todo lo de una pieza: nombre, material, zona, slug, SKU, precio, precio anterior, etiqueta, existencias (en total o **por talla**: XS a XXL), rareza, color, ilustración, lore, fotos (hasta 8, reordenables, la primera es la portada), estado (activa · borrador · archivada) y fecha de alta. También se pueden crear, duplicar y eliminar piezas.
 
 - **Fotos:** `js/photo.js` las encuadra en el navegador antes de subirlas: recorta el margen transparente de un recorte (o el fondo liso de una foto de estudio) al contorno de la pieza, le deja 5 % de aire en cada lado y la lleva a WebP ≤ 1600 px, así todas se ven del mismo tamaño en el visor, los drops y las miniaturas. Una foto con escenario no se recorta. Se guardan en la colección `media`. Se sirven con caché inmutable, así que la CDN de Vercel las entrega sin tocar Mongo. Un PNG recortado (con fondo transparente) se muestra en el visor con su silueta repetida en el color de la pieza. **En el visor** (y en la vista previa de la curaduría) cada foto se muestra recortada a su contorno en el navegador (`DZPhoto.trimmed`, una vez por foto, también para las subidas antes del encuadre) dentro de un marco cuadrado del mismo tamaño para todas las piezas, que depende solo de la pantalla, con 6 % de aire para el eco; si la ficha es más larga (pieza en un drop) es la ficha la que se desplaza. **Zoom:** «zoom +» o un clic en la foto la amplía ×2.5 dentro del visor; con ratón la lupa sigue al cursor y la rueda cambia el aumento (×1.5 a ×4), con el dedo se arrastra y se pellizca, con teclado flechas y + / −; Esc, el botón o un clic salen.
 - **Cambiar el slug** actualiza los carritos y los drops que lo usan. No se puede borrar una pieza que está en un drop activo (quítala del drop o archívala). **Borrar una pieza o un drop** lo saca también de los carritos de la gente (el aviso dice de cuántos), y cada carrito se limpia solo al leerse (`pruneCart` en `lib/cart-session.js`) de líneas de piezas o drops que ya no existen, con un aviso a quien compra. Una pieza agotada o archivada que siga en un carrito sale en rojo («agotado» / «no disponible») y no suma al total.
@@ -190,7 +194,7 @@ Comprobar la conexión: `http://localhost:3000/api/health`.
 
 | Método | Ruta                   | Qué hace |
 |--------|------------------------|----------|
-| GET    | `/api/catalog`         | Una página de piezas (las más nuevas primero) + `page`, `pages`, `matched` y el conteo por zona. Query: `category` (clave de una zona), `q` (nombre, SKU o formato; sin importar mayúsculas ni tildes), `page`, `limit` (1–48, la tienda usa 10), `index=1` (suma los slugs de las 48 más nuevas, base de los logros de vistas) |
+| GET    | `/api/catalog`         | Una página de piezas (las más nuevas primero) + `page`, `pages`, `matched` y el conteo por zona. Query: `category` (clave de una zona), `q` (nombre, SKU o material; sin importar mayúsculas ni tildes), `page`, `limit` (1–48, la tienda usa 10), `index=1` (suma los slugs de las 48 más nuevas, base de los logros de vistas) |
 | GET    | `/api/drops`           | Drops activos (bundles) con sus piezas, precio normal, precio del drop, cuántos alcanzan (`available`: la pieza con menos existencias) y cierre |
 | GET    | `/api/cart`            | Carrito del visitante (cookie `dz_cart`) |
 | POST   | `/api/cart`            | `{ productId, qty? }` añade una pieza · `{ dropCode, qty? }` añade el bundle de un drop activo si alcanzan las existencias de sus piezas |

@@ -16,7 +16,6 @@ import { consentOf } from '../../lib/privacy.js';
 const MIN = 60 * 1000;
 const loginKey = (address) => `login:email:${address}`;
 
-/** Envía el código de recuperación (si la cuenta existe). Corre después de responder. */
 async function sendResetCode(db, req, address) {
   try {
     const user = await db.collection(COLLECTIONS.users).findOne({ email: address });
@@ -44,7 +43,6 @@ const codeError = (check) => CODE_ERRORS[check.reason] ?? `Ese código no es. Te
 const DELETE_PHRASE = 'BORRAR';
 
 const POST_ACTIONS = {
-  /** { name, email, password, consent } → crea la cuenta y abre sesión. Sin la casilla de la política, nada. */
   async register({ req, res, body, db }) {
     await limit(db, `register:${clientIp(req)}`, { max: 10, windowMs: 60 * MIN });
     const name = text(body.name, { field: 'nombre', min: 2, max: 60 });
@@ -53,7 +51,6 @@ const POST_ACTIONS = {
     const consent = consentOf(body.consent);
 
     const users = db.collection(COLLECTIONS.users);
-    // también cubre invitaciones pendientes: se activan con su enlace o con "recuperar contraseña"
     const taken = 'Ya existe una credencial con ese correo. Entra o recupera tu contraseña.';
     if (await users.findOne({ email: address }, { projection: { _id: 1 } })) throw new HttpError(409, taken);
 
@@ -61,8 +58,8 @@ const POST_ACTIONS = {
     const user = {
       email: address, name, role: 'customer', passwordHash: await hashPassword(pass),
       createdAt: now, updatedAt: now, passwordChangedAt: now, lastLoginAt: now,
-      achievements: { credencial: now }, // el primer logro: crear la credencial
-      consent, // prueba de la autorización: versión de la política y fecha
+      achievements: { credencial: now },
+      consent,
     };
     try {
       await users.insertOne(user);
@@ -74,7 +71,6 @@ const POST_ACTIONS = {
     res.status(201).json({ user: toPublicUser(user) });
   },
 
-  /** { email, password } → abre sesión. Mismo mensaje si falla el correo o la contraseña. */
   async login({ req, res, body, db }) {
     const address = email(body.email);
     const pass = typeof body.password === 'string' ? body.password : '';
@@ -84,7 +80,6 @@ const POST_ACTIONS = {
 
     const users = db.collection(COLLECTIONS.users);
     const user = await users.findOne({ email: address });
-    // una invitación sin activar no tiene contraseña: se calcula el hash igual para no revelarlo
     const ok = pass.length <= 128 && user?.passwordHash
       ? await verifyPassword(pass, user.passwordHash)
       : (await burnPasswordCheck(pass), false);
@@ -101,7 +96,6 @@ const POST_ACTIONS = {
     res.status(200).json({ ok: true });
   },
 
-  /** { email } → manda un código de 6 dígitos al correo. Siempre la misma respuesta, exista o no la cuenta. */
   async forgot({ req, res, body, db }) {
     const address = email(body.email);
     await limit(db, `forgot:ip:${clientIp(req)}`, { max: 10, windowMs: 60 * MIN });
@@ -109,19 +103,13 @@ const POST_ACTIONS = {
       max: 3, windowMs: 60 * MIN,
       message: 'Ya pediste varios códigos para ese correo. Revisa tu bandeja (y spam) o espera una hora.',
     });
-    // en segundo plano: responder igual de rápido haya cuenta o no
     waitUntil(sendResetCode(db, req, address));
     res.status(200).json({ ok: true });
   },
 
-  /**
-   * { email, code, password } → con el código del correo, cambia la contraseña, cierra todas las sesiones y
-   * abre una nueva. { token, password, name? } hace lo mismo con el enlace de una invitación de la curaduría
-   * (con `name`, quien la recibe elige cómo se llama).
-   */
   async reset({ req, res, body, db }) {
     await limit(db, `reset:ip:${clientIp(req)}`, { max: 20, windowMs: 60 * MIN });
-    const pass = password(body.password); // antes del código: una contraseña corta no gasta un intento
+    const pass = password(body.password);
     const name = typeof body.name === 'string' && body.name.trim() ? text(body.name, { field: 'nombre', min: 2, max: 60 }) : null;
     let userId;
     if (body.code !== undefined) {
@@ -155,16 +143,9 @@ const POST_ACTIONS = {
     res.status(200).json({ user: toPublicUser(user) });
   },
 
-  /**
-   * Cambiar la contraseña con sesión; se cierran las demás sesiones y esta sigue abierta.
-   * { current, password } → con la contraseña actual.
-   * { step: 'code' } → si no recuerdas la actual: manda un código de 6 dígitos al correo de la cuenta.
-   * { code, password } → con ese código en lugar de la actual.
-   */
   async password({ req, res, body, db }) {
     const { user, sessionId } = await requireUser(db, req);
     if (body.step === 'code') {
-      // el mismo cupo que «¿Olvidaste tu contraseña?» para ese correo: nadie le llena el buzón de códigos
       await limit(db, `forgot:email:${user.email}`, {
         max: 3, windowMs: 60 * MIN,
         message: 'Ya pediste varios códigos. Revisa tu bandeja (y spam) o espera una hora.',
@@ -188,7 +169,7 @@ const POST_ACTIONS = {
     const withCode = body.code !== undefined;
     let next;
     if (withCode) {
-      next = password(body.password); // antes del código: una contraseña corta no gasta un intento
+      next = password(body.password);
       const code = String(body.code ?? '').replace(/\D/g, '');
       if (code.length !== 6) throw new HttpError(400, 'El código tiene 6 dígitos: revísalo en tu correo.');
       const check = await consumeResetCode(db, user._id, code);
@@ -206,15 +187,10 @@ const POST_ACTIONS = {
       { $set: { passwordHash: await hashPassword(next), passwordChangedAt: now, updatedAt: now } },
     );
     await db.collection(COLLECTIONS.sessions).deleteMany({ userId: user._id, _id: { $ne: sessionId } });
-    if (withCode) await forgetAttempts(db, loginKey(user.email)); // si alguien probaba contraseñas, se le acaba
+    if (withCode) await forgetAttempts(db, loginKey(user.email));
     res.status(200).json({ ok: true });
   },
 
-  /**
-   * { ids } con sesión → suma logros a la credencial: los que se desbloquean en el navegador
-   * y los que se ganaron sin sesión (pasan a la cuenta al entrar o registrarse).
-   * Devuelve la credencial (XP y nivel ya recalculados) y cuáles de esos ids son nuevos.
-   */
   async achievements({ req, res, body, db }) {
     const { user } = await requireUser(db, req);
     await limit(db, `achievements:${user._id}`, { max: 60, windowMs: 15 * MIN });
@@ -227,11 +203,6 @@ const POST_ACTIONS = {
     res.status(200).json({ user: toPublicUser(result.user), unlocked: result.unlocked });
   },
 
-  /**
-   * { ids } con sesión → suma piezas al registro de vistas de la credencial (las que se miran en el visor
-   * y las vistas sin sesión en este navegador) y otorga Primer vistazo, Curador y Archivo completo.
-   * `ids: []` solo vuelve a revisar esos logros. Devuelve la credencial y los logros nuevos.
-   */
   async seen({ req, res, body, db }) {
     const { user } = await requireUser(db, req);
     await limit(db, `seen:${user._id}`, { max: 120, windowMs: 15 * MIN });
@@ -242,11 +213,6 @@ const POST_ACTIONS = {
     res.status(200).json({ user: toPublicUser(result.user), unlocked: result.unlocked });
   },
 
-  /**
-   * Arcade con sesión. { step: 'start', game } gasta la moneda del día (una por día, hora de Bogotá; ilimitadas
-   * para la curaduría) y abre una partida de breakout, snake o pacman. { step: 'finish', score } la cierra y suma
-   * su XP (según el juego, de 1 a 10; nada si era una partida libre). Devuelve la credencial.
-   */
   async arcade({ req, res, body, db }) {
     const { user } = await requireUser(db, req);
     await limit(db, `arcade:${user._id}`, { max: user.role === 'admin' ? 120 : 20, windowMs: 15 * MIN });
@@ -266,11 +232,6 @@ const POST_ACTIONS = {
     throw new HttpError(400, 'Paso del arcade desconocido.');
   },
 
-  /**
-   * Borrar la credencial, con tres verificaciones (con sesión):
-   * { step: 'start', password } → 1) la contraseña; si es la correcta, manda un código de 6 dígitos al correo.
-   * { step: 'confirm', code, phrase, unsubscribe? } → 2) ese código y 3) escribir BORRAR: la borra y cierra la sesión.
-   */
   async delete({ req, res, body, db }) {
     const { user } = await requireUser(db, req);
     await limit(db, `delete:${user._id}`, { max: 12, windowMs: 60 * MIN });
@@ -294,7 +255,6 @@ const POST_ACTIONS = {
       return;
     }
     if (body.step !== 'confirm') throw new HttpError(400, 'Paso desconocido.');
-    // la palabra antes que el código: escribirla mal no gasta un intento del código
     const code = String(body.code ?? '').replace(/\D/g, '');
     if (code.length !== 6) throw new HttpError(400, 'El código tiene 6 dígitos: revísalo en tu correo.');
     if (String(body.phrase ?? '').trim().toUpperCase() !== DELETE_PHRASE) {
@@ -307,7 +267,6 @@ const POST_ACTIONS = {
     res.status(200).json({ ok: true });
   },
 
-  /** { name, nickname?, avatarColor? } con sesión → edita la credencial: nombre, apodo y color del cuadro. */
   async profile({ req, res, body, db }) {
     const { user } = await requireUser(db, req);
     await limit(db, `profile:${user._id}`, { max: 30, windowMs: 15 * MIN });
@@ -320,7 +279,6 @@ const POST_ACTIONS = {
     const logro = AVATAR_COLOR_ACHIEVEMENT[color];
     if (logro && !user.achievements?.[logro]) throw new HttpError(403, 'Ese cuadro se desbloquea con un logro secreto.');
 
-    // apodo vacío y color del nivel son lo de siempre: no se guardan
     const update = { $set: { name, updatedAt: new Date() }, $unset: {} };
     if (nick) update.$set.nickname = nick; else update.$unset.nickname = '';
     if (color !== 'nivel') update.$set.avatarColor = color; else update.$unset.avatarColor = '';
@@ -331,10 +289,6 @@ const POST_ACTIONS = {
   },
 };
 
-/**
- * GET  /api/auth/me        → { user | null }
- * POST /api/auth/register  · login · logout · forgot · reset · password · achievements · seen · profile · arcade · delete
- */
 export default route({
   async GET(req, res) {
     res.setHeader('Cache-Control', CACHE.none);

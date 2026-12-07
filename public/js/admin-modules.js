@@ -1,5 +1,3 @@
-/* DREAM ZONE — Curaduría: navegación entre módulos y los módulos Página, Drops, Buzón y Equipo.
-   El módulo Piezas vive en admin.js. Todo pasa por /api/admin/<módulo>; el servidor comprueba el rol siempre. */
 (() => {
   'use strict';
 
@@ -13,7 +11,6 @@
   const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
   const SAVE_KEY = isMac ? '⌘ S' : 'Ctrl S';
   const HEX_RE = /^#[0-9a-f]{6}$/i;
-  /* Igual que SAFE_URL_RE en lib/validate.js (el servidor vuelve a validar). */
   const URL_RE = /^(?:https?:\/\/[^\s<>"'`]+|mailto:[^\s<>"'`]+|tel:\+?[\d\s()-]+|#[\w-]*|\/[^\s<>"'`]*|[a-z0-9-]+\.html(?:[?#][^\s<>"'`]*)?)$/i;
 
   async function api(path, { method = 'GET', body } = {}) {
@@ -27,7 +24,6 @@
     try {
       data = await res.json();
     } catch {
-      /* respuesta sin JSON */
     }
     if (!res.ok) {
       const err = new Error(data?.error || `Error ${res.status}`);
@@ -67,7 +63,6 @@
     const whole = cents % 100 === 0;
     return `$${(cents / 100).toLocaleString('es-CO', { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: 2 })}`;
   };
-  /** «59.900», «59,900.50» o «59900» → centavos (NaN si no es un precio). Igual que en admin.js. */
   function parseMoney(value) {
     let clean = String(value).replace(/[\s$]/g, '');
     if (/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(clean)) clean = clean.replace(/\./g, '').replace(',', '.');
@@ -83,9 +78,6 @@
   }
 
 
-  /* =====================================================================
-     Navegación entre módulos (#piezas, #pagina, #drops, #pedidos, #buzon, #equipo)
-     ===================================================================== */
   const VIEWS = ['piezas', 'pagina', 'drops', 'pedidos', 'buzon', 'equipo'];
   const modules = {};
   let currentView = null;
@@ -103,7 +95,6 @@
         return;
       }
       a.setAttribute('aria-current', 'page');
-      // en móvil la barra de módulos se desliza: la pestaña activa siempre queda a la vista
       if (a.offsetLeft < nav.scrollLeft || a.offsetLeft + a.offsetWidth > nav.scrollLeft + nav.clientWidth) {
         nav.scrollTo({ left: a.offsetLeft - 16 });
       }
@@ -116,7 +107,7 @@
   };
   window.addEventListener('hashchange', () => {
     const view = viewFromHash();
-    if (started && view) show(view); // otros anclajes (#editor…) no cambian de módulo
+    if (started && view) show(view);
   });
 
   function start(user) {
@@ -132,7 +123,7 @@
   window.addEventListener('dz:admin', (e) => start(e.detail.user));
 
   document.addEventListener('keydown', (e) => {
-    if (!started || currentView === 'piezas') return; // Piezas tiene sus propios atajos (admin.js)
+    if (!started || currentView === 'piezas') return;
     const mod = modules[currentView];
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
       e.preventDefault();
@@ -152,7 +143,6 @@
     el.hidden = !n;
   }
 
-  /* Zonas: las de la página (nombre, color, orden) también tiñen la curaduría y arman las fichas de zona de Piezas. */
   function applyZones(site) {
     const zones = (site?.zonas?.items ?? []).filter((z) => z?.key && z.label);
     let tag = $('#dz-zones');
@@ -165,7 +155,6 @@
     window.dispatchEvent(new CustomEvent('dz:zones', { detail: zones }));
   }
 
-  /* ---------- Estado de guardado en la barra de cada editor ---------- */
   function stateLine(el) {
     return (text, kind = '') => {
       el.textContent = text;
@@ -173,7 +162,6 @@
       else delete el.dataset.state;
     };
   }
-  /** Doble clic para confirmar acciones destructivas (el botón cambia de texto durante 4 s). */
   function confirmClick(btn, label) {
     if (Number(btn.dataset.armedUntil) > Date.now()) return true;
     const original = btn.dataset.label ?? btn.textContent;
@@ -190,9 +178,6 @@
     return false;
   }
 
-  /* =====================================================================
-     Página: formulario armado desde el esquema del servidor + vista previa en vivo
-     ===================================================================== */
   modules.pagina = (() => {
     const root = $('#v-pagina');
     const form = $('#pg-form');
@@ -225,7 +210,6 @@
       }
     }
 
-    /* ---------- Formulario ---------- */
     function fieldsHtml(spec, path) {
       return Object.entries(spec.fields).map(([key, sub]) => fieldHtml(sub, [...path, key])).join('');
     }
@@ -276,7 +260,6 @@
             <button type="button" data-move="${p}" data-i="${i}" data-step="1" aria-label="Bajar ${esc(spec.itemLabel)} ${i + 1}"${i === items.length - 1 ? ' disabled' : ''}>↓</button>
             <button type="button" data-remove="${p}" data-i="${i}" aria-label="Quitar ${esc(spec.itemLabel)} ${i + 1}"${items.length <= spec.min ? ' disabled' : ''}>×</button>
           </span>`;
-        // cada zona se tiñe con su color (cambia en vivo al elegirlo)
         const color = p === 'zonas.items' ? get(pg.draft, [...path, String(i), 'color']) : null;
         const tint = HEX_RE.test(color ?? '') ? ` style="--tone:${color}"` : '';
         return `<li class="lst__item"${tint}><div class="lst__head mono"><span>${esc(spec.itemLabel)} ${pad(i + 1)}</span>${tools}</div><div class="sub__grid">${fieldsHtml(spec.item, [...path, String(i)])}</div></li>`;
@@ -376,7 +359,6 @@
       if (focusPath) form.querySelector(`[data-path^="${focusPath}"]`)?.focus();
     });
 
-    /* ---------- Índice de secciones y vista previa ---------- */
     function setFocus(anchor, sectionId) {
       $$('a', toc).forEach((a) => a.classList.toggle('is-on', `pg-${a.dataset.jump}` === sectionId));
       if (anchor === focus) return;
@@ -416,7 +398,6 @@
       previewTimer = setTimeout(postPreview, 150);
     }
 
-    /* La tienda se dibuja a su tamaño real (1280 o 390 px) y se escala para caber en el panel. */
     function fit() {
       const w = frameBox.clientWidth;
       const h = frameBox.clientHeight;
@@ -440,7 +421,6 @@
       requestAnimationFrame(fit);
     }));
 
-    /* ---------- Guardar ---------- */
     function validate() {
       for (const el of $$('[data-path]', form)) {
         if (el.type === 'color') continue;
@@ -455,7 +435,6 @@
         } else if (el.dataset.pattern && !new RegExp(el.dataset.pattern).test(v.replace(/\s+/g, ' '))) {
           problem = el.dataset.patternMsg;
         } else if (el.hasAttribute('data-hours') && !/^cerrado$/i.test(v)) {
-          // igual que hoursOrder en lib/site.js: «10:00-6:00» sería abrir toda la noche
           const [open, close] = v.split(/ ?[-–] ?/).map((t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; });
           if (close <= open) problem = 'cierra antes de abrir: usa formato 24 h (ej. 10:00-18:00; las 6 de la tarde son 18:00)';
         }
@@ -550,9 +529,6 @@
       dirty,
     };
   })();
-  /* =====================================================================
-     Colecciones con lista + editor: Drops
-     ===================================================================== */
   function collection(cfg) {
     const { root } = cfg;
     const byName = Object.fromEntries(cfg.fields.map((f) => [f.name, f]));
@@ -571,7 +547,6 @@
           return `<label class="fld${wide}"><span>${esc(f.label)}</span><select name="${f.name}"></select>${hint}</label>`;
         case 'money':
           return `<label class="fld${wide}"><span>${esc(f.label)}</span><span class="money"><i>$</i><input name="${f.name}" type="text" inputmode="decimal" placeholder="59.900" autocomplete="off"></span>${hint}</label>`;
-        // varias piezas del catálogo (casillas) con un filtro; el valor es la lista de slugs marcados
         case 'picks':
           return `
             <div class="fld${wide} picks" data-picks="${f.name}" role="group" aria-label="${esc(f.label)}">
@@ -706,7 +681,7 @@
       cfg.onRefresh?.(data);
       deleteBtn.textContent = st.current ? `Eliminar ${cfg.singular}` : 'Descartar borrador';
       deleteBtn.dataset.label = deleteBtn.textContent;
-      delete deleteBtn.dataset.armedUntil; // editar desarma el borrado pendiente
+      delete deleteBtn.dataset.armedUntil;
       deleteBtn.classList.remove('is-armed');
       if (st.open && !st.saving) {
         if (isDirty()) say('● cambios sin guardar', 'dirty');
@@ -743,7 +718,7 @@
       fillForm(cfg.blank(st.items));
       showEditor();
       snap();
-      st.snapshot = ''; // un borrador nuevo nace con cambios pendientes
+      st.snapshot = '';
       refresh();
       renderList();
       say(`${cfg.newLabel} sin guardar.`, 'dirty');
@@ -863,13 +838,12 @@
       }
     });
 
-    /** Botones dentro de la vista previa (p. ej. «Avisar ahora» de un drop): reciben lo guardado y cómo actualizarlo. */
     root.addEventListener('click', (e) => {
       if (!cfg.onPreviewClick || !e.target.closest('[data-preview]')) return;
       cfg.onPreviewClick(e, st.current, (item) => {
         const i = st.items.findIndex((x) => x._id === item._id);
         if (i >= 0) st.items[i] = item;
-        if (st.current?._id === item._id) st.current = item; // sin tocar el formulario: no se pierde lo que se está editando
+        if (st.current?._id === item._id) st.current = item;
         refresh();
         renderList();
       });
@@ -883,9 +857,8 @@
     };
   }
 
-  /* ---------- Drops: bundles de piezas del catálogo con precio rebajado ---------- */
   let products = [];
-  const DROP_MIN = 2; // igual que DROP_ITEMS en lib/catalog.js
+  const DROP_MIN = 2;
   const DROP_MAX = 6;
   const inDays = (days, hour) => {
     const d = new Date(Date.now() + days * 86400000);
@@ -898,9 +871,8 @@
     return { key: 'live', label: 'En vivo' };
   }
   const pieceOf = (slug) => products.find((p) => p.slug === slug);
-  let newsletter = { mail: false, subscribers: 0 }; // GET /api/admin/drops: ¿hay SMTP? ¿cuántos suscriptores?
+  let newsletter = { mail: false, subscribers: 0 };
 
-  /** El aviso por correo de un drop a la lista: qué pasará al guardarlo, cómo va o cuándo salió. */
   function announceHtml(d, saved) {
     const a = saved?.announce;
     const n = newsletter.subscribers;
@@ -932,9 +904,7 @@
     }
     return `<p class="mono pv-drop__note pv-drop__mail" data-status="${a?.finishedAt ? 'live' : a ? 'paused' : 'mail'}">✉ ${esc(text)} ${action}</p>`;
   }
-  /** Lo que cuestan hoy las piezas elegidas por separado: el precio del drop tiene que quedar por debajo. */
   const regularOf = (items) => items.reduce((sum, s) => sum + (pieceOf(s)?.priceCents ?? 0), 0);
-  /** Cuántos drops alcanzan: la pieza con menos existencias manda (4, 5 y 6 → 4); `low`, esa pieza. */
   function availableOf(items) {
     const pieces = items.map(pieceOf);
     if (!pieces.length) return { left: 0, low: null };
@@ -1034,7 +1004,6 @@
       if (!d.endsAt) return ['endsAt', 'Elige cuándo cierra el drop.'];
       return null;
     },
-    /** Junto al selector: cuántas piezas van y cuánto suman. */
     onRefresh(d) {
       const sum = $('#v-drops [data-picks-sum]');
       if (!sum) return;
@@ -1089,9 +1058,6 @@
         </div>`;
     },
   });
-  /* =====================================================================
-     Pedidos: pagos con Wompi y su entrega
-     ===================================================================== */
   const PAY_LABEL = { approved: 'Pagado', pending: 'Esperando pago', declined: 'Rechazado', voided: 'Anulado', error: 'Error de pago' };
   const METHOD_LABEL = {
     CARD: 'Tarjeta', NEQUI: 'Nequi', PSE: 'PSE', DAVIPLATA: 'Daviplata', BANCOLOMBIA_TRANSFER: 'Botón Bancolombia',
@@ -1104,12 +1070,10 @@
       const { counts } = await api('/api/admin/orders?summary=1');
       setBadge('pedidos', counts.toShip);
     } catch {
-      /* el contador es solo una ayuda */
     }
   }
 
   modules.pedidos = (() => {
-    // la búsqueda, el orden y las páginas los resuelve el servidor: con miles de pedidos solo viajan 24
     const st = { orders: [], carriers: [], filter: 'despachar', q: '', sort: 'recientes', page: 1, pages: 1, total: 0, counts: {}, summary: null };
     const list = $('#pd-list');
     const status = $('#pd-status');
@@ -1118,7 +1082,6 @@
     let loadSeq = 0;
     let searchTimer = 0;
 
-    /** Pagado → enviado. Un envío a domicilio no sale sin distribuidora y número de guía, que es lo que ve quien compró. */
     function shipHtml(o) {
       const s = o.shipment;
       const undo = '<button class="link mono pd__undo" type="button" data-unship>Deshacer</button>';
@@ -1127,7 +1090,7 @@
           ? `<p class="pd__shipped mono">Listo para recoger desde el ${esc(fmtDate(s.at))}. ${undo}</p>`
           : '<form class="pd__ship" data-ship novalidate><p class="pd__note mono">Cuando esté empacado, márcalo: le llega un correo con la dirección y el horario de la tienda.</p><button class="btn" type="submit">Marcar listo para recoger</button></form>';
       }
-      const picked = s?.carrier ?? o.shippingQuote?.carrier ?? 'interrapidisimo'; // la de la cotización; la tienda despacha con Interrapidísimo
+      const picked = s?.carrier ?? o.shippingQuote?.carrier ?? 'interrapidisimo';
       const options = st.carriers.map((c) => `<option value="${esc(c.id)}"${picked === c.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('');
       return `
         ${s ? `<p class="pd__shipped mono">Enviado el ${esc(fmtDate(s.at))} con <b>${esc(s.carrierName)}</b> · guía <b>${esc(s.tracking)}</b>. ${undo}</p>` : ''}
@@ -1148,7 +1111,7 @@
 
     function cardHtml(o) {
       const paid = o.status === 'approved';
-      const unpaid = o.status === 'pending' && !o.wompi; // abrió Wompi y salió sin pagar
+      const unpaid = o.status === 'pending' && !o.wompi;
       const where = o.delivery.method === 'tienda'
         ? 'Recoge en la tienda'
         : `${esc(o.delivery.address)}${o.delivery.details ? `, ${esc(o.delivery.details)}` : ''} · ${esc(o.delivery.city)}, ${esc(o.delivery.region)}`;
@@ -1225,7 +1188,7 @@
     }
 
     async function load() {
-      const seq = ++loadSeq; // si llega tarde una respuesta vieja (se escribió rápido), no pisa la nueva
+      const seq = ++loadSeq;
       if (!st.orders.length) {
         status.hidden = false;
         status.textContent = '> revisando los pedidos…';
@@ -1254,7 +1217,7 @@
     async function update(order, body) {
       const res = await api(`/api/admin/orders?id=${order._id}`, { method: 'PUT', body });
       Object.assign(order, res.order);
-      await load(); // despachado o devuelto puede cambiar de pestaña: la lista y los conteos se piden de nuevo
+      await load();
       return res;
     }
 
@@ -1292,7 +1255,6 @@
       await load();
       $('#pd-summary').scrollIntoView({ block: 'start', behavior: 'smooth' });
     });
-    // «/» busca, igual que en Piezas
     document.addEventListener('keydown', (e) => {
       if (document.body.dataset.view !== 'pedidos' || e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.target.closest('input, textarea, select, [contenteditable]')) return;
@@ -1306,7 +1268,6 @@
       other.hidden = e.target.value !== 'otra';
       other.querySelector('input').required = e.target.value === 'otra';
     });
-    // deshacer un envío borra su guía: pide un segundo clic
     list.addEventListener('click', async (e) => {
       const btn = e.target.closest('[data-unship]');
       if (!btn) return;
@@ -1329,7 +1290,6 @@
       e.preventDefault();
       const order = orderOf(formEl);
       const f = formEl.elements;
-      // validación propia (el formulario es novalidate): el aviso sale en la ficha, no en una burbuja del navegador
       const msg = formEl.querySelector('.pd__msg');
       formEl.querySelectorAll('[aria-invalid]').forEach((el) => el.removeAttribute('aria-invalid'));
       if (msg) msg.textContent = '';
@@ -1359,7 +1319,6 @@
       }
     });
 
-    /* ---------- Compra en la sala física: sumar XP a una credencial y darle las gracias (lib/admin/sala.js) ---------- */
     const salaBox = $('#sala-xp');
     const salaForm = $('#sala-form');
     const salaOpen = $('#sala-open');
@@ -1368,7 +1327,6 @@
     const salaMsg = $('#sala-msg');
     const salaList = $('#sala-list');
     const WHO_HINT = 'Pídele el correo con el que creó su credencial.';
-    // rate: igual que PURCHASE_XP en lib/achievements.js (el servidor la confirma) · key: una por compra, contra el doble clic
     const sala = { rate: { xp: 5, cents: 100000 }, mail: true, customer: null, lookup: 0, key: '' };
     const newKey = () => (crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, '');
     const salaXp = (cents) => Math.floor(cents / sala.rate.cents) * sala.rate.xp;
@@ -1390,7 +1348,6 @@
       else salaPreview.textContent = xp ? `${money(cents)} → +${xp} XP` : `Menos de ${money(sala.rate.cents)}: no suma XP.`;
     }
 
-    /** Busca la credencial por su correo y la muestra (nombre, nivel y XP) para confirmar a quién se le suma. */
     async function lookupCustomer() {
       const input = salaForm.elements.email;
       const value = input.value.trim();
@@ -1454,13 +1411,9 @@
       if (!sala.customer) lookupCustomer();
     });
     salaForm.elements.amount.addEventListener('input', paintSalaPreview);
-    /*
-     * Confirmación: «Sumar XP» no suma nada todavía; muestra a quién, cuánto compró y cuánto XP le llega, y solo
-     * «Sí, sumar el XP» lo envía. Cambiar cualquier dato (o «Corregir», o Esc) cierra la confirmación sin sumar.
-     */
     const salaConfirm = $('#sala-confirm');
     const salaYes = $('#sala-confirm-yes');
-    let pending = null; // lo que se va a enviar mientras se confirma
+    let pending = null;
     function closeConfirm({ focus = null } = {}) {
       pending = null;
       salaConfirm.hidden = true;
@@ -1480,13 +1433,13 @@
 
     salaForm.addEventListener('input', (e) => {
       e.target.removeAttribute?.('aria-invalid');
-      if (pending) closeConfirm(); // cambió un dato: hay que volver a confirmar
+      if (pending) closeConfirm();
       if (salaMsg.dataset.state === 'error') salaSay('');
     });
 
     salaForm.addEventListener('submit', (e) => {
       e.preventDefault();
-      if (pending) return; // ya está esperando la confirmación
+      if (pending) return;
       const { email: emailEl, amount, note } = salaForm.elements;
       const cents = parseMoney(amount.value);
       if (!sala.customer) {
@@ -1509,7 +1462,7 @@
       salaForm.querySelector('[type="submit"]').hidden = true;
       salaConfirm.hidden = false;
       salaSay('');
-      salaConfirm.focus(); // al cuadro, no al botón: un Enter de más no confirma
+      salaConfirm.focus();
     });
 
     salaYes.addEventListener('click', async () => {
@@ -1538,7 +1491,6 @@
       }
     });
 
-    // «Deshacer» pide un segundo clic: resta el XP de esa compra (sin bajar de 0) y la borra del registro
     salaList.addEventListener('click', async (e) => {
       const btn = e.target.closest('[data-sala-undo]');
       const li = btn?.closest('[data-id]');
@@ -1563,9 +1515,6 @@
     return { enter: load };
   })();
 
-  /* =====================================================================
-     Buzón: fichas de encargo y suscriptores
-     ===================================================================== */
   const ORDER_STATUSES = [['nuevo', 'Nuevo'], ['cotizado', 'Cotizado'], ['cerrado', 'Cerrado']];
 
   async function refreshInboxBadge() {
@@ -1573,7 +1522,6 @@
       const { counts } = await api('/api/admin/inbox?summary=1');
       setBadge('buzon', counts.ordersNew);
     } catch {
-      /* el contador es solo una ayuda */
     }
   }
 
@@ -1702,9 +1650,6 @@
     return { enter: load };
   })();
 
-  /* =====================================================================
-     Equipo: quién puede entrar a la curaduría
-     ===================================================================== */
   modules.equipo = (() => {
     const form = $('#tm-form');
     const msg = $('#tm-msg');
@@ -1753,7 +1698,6 @@
             <div class="mem__actions">${actions}</div>
           </li>`;
       }).join('');
-      // el mismo cuadro de su credencial: su color (o el de su nivel) y, en Mítico, el halo; una invitación aún no tiene
       st.members.forEach((m, i) => {
         if (m.pending || !progress) return;
         progress.paintAvatar(list.children[i].querySelector('.avatar'), { name: m.nickname || m.name, color: m.avatarColor, level: m.level });
@@ -1790,7 +1734,7 @@
         sayMsg(res.inviteUrl
           ? `${res.created ? 'Invitación creada' : 'Invitación renovada'}: ${res.member.email} ya es admin; falta que active su credencial.`
           : `Listo: ${res.member.email} ya puede entrar a la curaduría con su contraseña.`, 'ok');
-        form.reset(); // antes de mostrar el enlace: su campo también vive en este formulario
+        form.reset();
         showLink(res);
         notify(`${res.member.email} · acceso a la curaduría.`, { tag: 'admin' });
         await load();
@@ -1841,6 +1785,5 @@
     return { enter: load };
   })();
 
-  // admin.js ya pudo haber confirmado la sesión antes de que este archivo cargara
   if (window.DZ_ADMIN_USER) start(window.DZ_ADMIN_USER);
 })();

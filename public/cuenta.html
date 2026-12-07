@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script>if(location.hostname==='dreamzonesh.com'&&window.self===window.top){window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};window.va('beforeSend',function(e){var u=new URL(e.url);u.search='';u.hash='';e.url=u.href;return e});var s=document.createElement('script');s.src='/_vercel/insights/script.js';s.defer=true;document.head.appendChild(s)}</script>
   <title>Credencial — Dream Zone</title>
   <meta name="description" content="Entra a Dream Zone, crea tu credencial de jugador o recupera tu contraseña.">
   <meta name="robots" content="noindex">
@@ -11,9 +12,11 @@
   <link rel="icon" type="image/png" href="assets/img/favicon-64.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,400;0,500;0,600;1,400&family=Instrument+Serif:ital@0;1&family=Silkscreen:wght@400;700&display=swap">
+  <link rel="preload" href="/assets/fonts/Pixolde-Bold.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="preload" href="/assets/fonts/DepartureMono-Regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&display=swap">
   <link rel="stylesheet" href="css/styles.css?v=20261028">
-  <script>document.documentElement.classList.add('js')</script>
+  <script>document.documentElement.classList.add('js');try{if(localStorage.getItem('dz.still')==='1')document.documentElement.classList.add('is-still')}catch(e){}</script>
   <script src="js/progress.js?v=20261018" defer></script>
   <script src="js/cuenta.js?v=20261018" defer></script>
 </head>
@@ -59,7 +62,6 @@
       <span class="idcard__frame"></span>
     </div>
 
-    <!-- Logros de la credencial (solo con sesión) -->
     <section class="trophies" id="trophies" aria-labelledby="tr-title" hidden>
       <header class="trophies__head">
         <h2 class="acct__sub" id="tr-title">Logros</h2>
@@ -76,7 +78,6 @@
       <a class="tab" href="#registro" data-view-link="registro">Crear credencial</a>
     </nav>
 
-    <!-- Entrar -->
     <form class="ficha ficha--acct" id="f-entrar" data-view="entrar" novalidate>
       <div class="ficha__head mono"><span>Inicio de sesión</span><span>ficha 01</span></div>
       <label class="ficha__field">
@@ -97,7 +98,6 @@
       <p class="ficha__alt mono"><a class="link" href="#recuperar">¿Olvidaste tu contraseña?</a><a class="link" href="#registro">Crear credencial →</a></p>
     </form>
 
-    <!-- Registro -->
     <form class="ficha ficha--acct" id="f-registro" data-view="registro" novalidate hidden>
       <div class="ficha__head mono"><span>Nueva credencial</span><span>ficha 02</span></div>
       <label class="ficha__field">
@@ -124,7 +124,6 @@
       <p class="ficha__alt mono"><span class="muted">¿Ya tienes una?</span><a class="link" href="#entrar">Entrar →</a></p>
     </form>
 
-    <!-- Recuperar: 1) llega un código de 6 dígitos al correo · 2) código + contraseña nueva, en la misma ficha -->
     <form class="ficha ficha--acct" id="f-recuperar" data-view="recuperar" data-step="email" novalidate hidden>
       <div class="ficha__head mono"><span>Recuperar acceso</span><span>ficha 03</span></div>
       <label class="ficha__field">
@@ -156,7 +155,6 @@
       </p>
     </form>
 
-    <!-- Restablecer (enlaces de recuperación de antes del código; ya no se mandan) -->
     <form class="ficha ficha--acct" id="f-restablecer" data-view="restablecer" novalidate hidden>
       <div class="ficha__head mono"><span>Contraseña nueva</span><span>ficha 04</span></div>
       <div class="ficha__field">
@@ -174,7 +172,6 @@
       <p class="ficha__alt mono"><a class="link" href="#recuperar">Pedir un código</a></p>
     </form>
 
-    <!-- Activar (invitación de la curaduría) -->
     <form class="ficha ficha--acct" id="f-activar" data-view="activar" novalidate hidden>
       <div class="ficha__head mono"><span>Activar credencial</span><span>ficha 06</span></div>
       <label class="ficha__field">
@@ -197,7 +194,6 @@
       <p class="ficha__alt mono"><a class="link" href="#recuperar">¿El enlace venció? Recupera el acceso con un código</a></p>
     </form>
 
-    <!-- Perfil -->
     <div class="profile" id="v-perfil" data-view="perfil" hidden>
       <dl class="profile__specs mono">
         <div><dt>Nombre</dt><dd id="p-name">—</dd></div>
@@ -213,7 +209,6 @@
       </div>
       <p class="form-msg mono" id="profile-msg" role="status" aria-live="polite"></p>
 
-      <!-- Mis pedidos: lo pagado con Wompi y en qué va la entrega -->
       <section class="mine" id="pedidos" aria-labelledby="mine-title">
         <div class="mine__head">
           <h2 class="acct__sub" id="mine-title">Mis pedidos</h2>
@@ -225,7 +220,6 @@
         <p class="mono muted mine__empty" id="mine-status">&gt; cargando tus pedidos<span class="cursor" aria-hidden="true"></span></p>
       </section>
 
-      <!-- Editar credencial: la tarjeta de la izquierda muestra los cambios mientras escribes -->
       <form class="ficha ficha--acct" id="f-perfil" novalidate>
         <div class="ficha__head mono"><span>Editar credencial</span><span>ficha 07</span></div>
         <label class="ficha__field">
@@ -248,7 +242,6 @@
         </div>
       </form>
 
-      <!-- Cambiar contraseña: con la actual o, si no la recuerdas, con un código que llega a tu correo (sin cerrar sesión) -->
       <form class="ficha ficha--acct" id="f-password" data-mode="current" novalidate>
         <div class="ficha__head mono"><span>Cambiar contraseña</span><span>ficha 05</span></div>
         <div class="ficha__field" data-pw-mode="current">
@@ -281,7 +274,6 @@
         </p>
       </form>
 
-      <!-- Borrar la credencial: tres verificaciones (contraseña, código al correo y escribir BORRAR) -->
       <form class="ficha ficha--acct ficha--danger" id="f-borrar" data-stage="closed" novalidate>
         <div class="ficha__head mono"><span>Borrar credencial</span><span>ficha 08</span></div>
         <p class="ficha__note mono">Se borran tu credencial, tus logros, tu XP y tu nivel, y se cierra tu sesión en todos lados. No se puede deshacer. Tus pedidos se guardan, ya sin tu cuenta, porque la ley contable lo pide.</p>

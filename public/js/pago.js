@@ -1,6 +1,3 @@
-/* DREAM ZONE — Pago: resumen del carrito, datos de entrega y paso a la página segura de Wompi.
-   Al volver de Wompi (pago.html?ref=…&k=…&id=…) muestra el resultado y, si sigue en proceso, lo consulta
-   cada pocos segundos. El total lo calcula siempre el servidor: aquí solo se muestra. */
 (() => {
   'use strict';
 
@@ -17,10 +14,10 @@
   const params = new URLSearchParams(window.location.search);
   const REF = params.get('ref');
   const KEY = params.get('k');
-  const TX = params.get('id'); // Wompi lo agrega al volver
-  const STORE = 'dz.pago'; // datos recordados en este navegador
+  const TX = params.get('id');
+  const STORE = 'dz.pago';
   const POLL_MS = 3000;
-  const POLL_MAX = 40; // ~2 minutos; PSE puede tardar más y entonces se ofrece consultar de nuevo
+  const POLL_MAX = 40;
   const METHODS = {
     CARD: 'tarjeta', NEQUI: 'Nequi', PSE: 'PSE', DAVIPLATA: 'Daviplata', BANCOLOMBIA_TRANSFER: 'botón Bancolombia',
     BANCOLOMBIA_QR: 'QR Bancolombia', BANCOLOMBIA_BNPL: 'Compra y paga después Bancolombia', SU_PLUS: 'SU+ Pay', SIMULADO: 'un pago simulado',
@@ -48,7 +45,6 @@
     try {
       data = await res.json();
     } catch {
-      /* respuesta sin JSON */
     }
     if (!res.ok) throw Object.assign(new Error(data?.error || `Error ${res.status}`), { status: res.status });
     return data;
@@ -66,17 +62,15 @@
       if (data) localStorage.setItem(STORE, JSON.stringify(data));
       else localStorage.removeItem(STORE);
     } catch {
-      /* modo privado */
     }
   }
 
-  /* ---------- Resumen (cotización o pedido) ---------- */
   const levelTag = (level) => `<span class="lv" data-lv="${level}">Lv ${pad(level)} · ${esc(progress.levelName(level))}</span>`;
 
   function shippingRow(src) {
     if (src.delivery?.method === 'tienda' || src.shipping?.method === 'tienda') return ['Entrega', 'Recoges en la tienda · gratis'];
     const ship = src.shipping ?? { cents: src.shippingCents, free: src.freeShipping, known: true };
-    const carrier = src.shipping?.option?.carrierName ?? src.shippingQuote?.carrierName; // cotización en vivo o pedido
+    const carrier = src.shipping?.option?.carrierName ?? src.shippingQuote?.carrierName;
     const label = carrier ? `Envío · ${esc(carrier)}` : 'Envío';
     if (ship.free === 'mitico') return [label, '<span class="receipt__free">Gratis · beneficio Mítico</span>'];
     if (ship.free === 'promo') return [label, '<span class="receipt__free">Gratis</span>'];
@@ -100,7 +94,7 @@
       </li>`).join('') : '<li class="receipt__empty mono">&gt; tu carrito está vacío.</li>';
 
     if (!src.lines.length) {
-      $('#receipt-totals').innerHTML = ''; // sin piezas no hay envío ni total que mostrar
+      $('#receipt-totals').innerHTML = '';
       return;
     }
     const rows = [];
@@ -114,7 +108,6 @@
     $('#receipt-totals').innerHTML = rows.map(([dt, dd], i) => `<div${i === rows.length - 1 ? ' class="receipt__total"' : ''}><dt>${dt}</dt><dd>${dd}</dd></div>`).join('');
   }
 
-  /** Lo que el nivel hace (o haría) por este pedido. */
   function renderPerk(q) {
     const el = $('#receipt-perk');
     if (!q.lines.length) {
@@ -136,8 +129,6 @@
     el.hidden = !parts.length;
   }
 
-  /* ---------- Cotización ---------- */
-  /** Lo que define el precio del envío: forma de entrega, departamento, ciudad y transportadora elegida. */
   const deliveryParams = () => {
     const p = new URLSearchParams({ method: F.method.value });
     if (F.method.value === 'envio' && F.region.value) {
@@ -148,13 +139,11 @@
     }
     return p.toString();
   };
-  let quotedFor = ''; // los parámetros de la última cotización que se pintó
+  let quotedFor = '';
 
-  /** Las transportadoras que cotizaron (la elegida marcada) y la nota de abajo. */
   function renderCarriers(ship) {
     const options = ship?.method === 'envio' ? ship.options ?? [] : [];
     $('#pay-carriers').hidden = !options.length;
-    // con una sola transportadora no hay nada que elegir: se muestra como dato
     $('#pay-carrier-list').innerHTML = options.length === 1
       ? `<p class="pay__carrier is-only"><span class="pay__carrier-name">${esc(options[0].carrierName)}</span><span class="pay__carrier-eta mono">${esc(options[0].estimate ?? '')}</span><b class="pay__carrier-price mono">${money(options[0].cents)}</b></p>`
       : options.map((o) => `
@@ -178,10 +167,8 @@
     note.textContent = text;
     note.hidden = !text;
     note.toggleAttribute('data-error', blocked);
-    if (blocked && !ship.place) F.city.setAttribute('aria-invalid', 'true'); // el municipio no está en la lista
+    if (blocked && !ship.place) F.city.setAttribute('aria-invalid', 'true');
     else if (F.city.getAttribute('aria-invalid') === 'true' && ship?.place) F.city.removeAttribute('aria-invalid');
-    // «¿quisiste decir…?»: un clic pone el nombre oficial y vuelve a cotizar. Si el municipio existe pero el envío
-    // no se pudo cotizar (lejos o sin respuesta), los botones llevan a escribirnos por Instagram o TikTok.
     const suggest = $('#pay-suggest');
     const names = blocked ? ship.suggestions ?? [] : [];
     const contact = blocked && ship.place ? quote?.contact ?? {} : {};
@@ -189,10 +176,9 @@
     suggest.innerHTML = names.map((n) => `<button class="pay__suggest-btn mono" type="button" data-city="${esc(n)}">${esc(n)}</button>`).join('')
       + social.map(([key, label]) => `<a class="pay__suggest-btn mono" href="${esc(contact[key])}" target="_blank" rel="noopener">${label} ↗</a>`).join('');
     suggest.hidden = !names.length && !social.length;
-    $('#pay-times').hidden = options.length > 0; // con precios en vivo, cada transportadora trae su tiempo de entrega
+    $('#pay-times').hidden = options.length > 0;
   }
 
-  /* Municipios del departamento elegido (lista oficial del DANE), en un desplegable igual al de departamento. */
   let cities = null;
   const fold = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
   function fillCities() {
@@ -202,7 +188,6 @@
     const head = !region ? 'Primero el departamento' : cities ? 'Elige…' : 'Cargando municipios…';
     F.city.innerHTML = `<option value="">${head}</option>${list.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('')}`;
     F.city.disabled = !list.length;
-    // el que ya estaba elegido (o el guardado en este navegador) si es de este departamento; Bogotá D.C. tiene uno solo
     F.city.value = list.find((n) => fold(n) === fold(want)) ?? (list.length === 1 ? list[0] : '');
     if (cities) delete F.city.dataset.want;
   }
@@ -232,15 +217,14 @@
       note.hidden = false;
     }
     const data = await api(`/api/checkout/quote?${params}`);
-    if (request !== quoteRequest) return null; // llegó una cotización más nueva
-    // piezas o drops que la curaduría borró: salieron del carrito al cotizar
+    if (request !== quoteRequest) return null;
     if (data.removed) {
       say(data.removed === 1
         ? 'Una pieza de tu carrito ya no está en el archivo: la quitamos.'
         : `${data.removed} piezas de tu carrito ya no están en el archivo: las quitamos.`);
     }
     quote = data.quote;
-    quotedFor = deliveryParams(); // con la opción que quedó marcada
+    quotedFor = deliveryParams();
     renderReceipt(quote);
     renderPerk(quote);
     renderCarriers(quote.shipping);
@@ -279,7 +263,6 @@
     ['region', 'city', 'address'].forEach((name) => { F[name].required = envio; });
   }
 
-  /* ---------- Validación (igual que lib/orders.js) ---------- */
   const cleanPhone = (v) => v.replace(/[\s().-]/g, '').replace(/^\+?57(?=3\d{9}$)/, '');
   const RULES = {
     name: (v) => v.trim().length >= 3 || 'Escribe tu nombre completo.',
@@ -297,7 +280,6 @@
       if (ok === true) F[name].removeAttribute('aria-invalid'); else F[name].setAttribute('aria-invalid', 'true');
       if (ok !== true && !first) first = [F[name], ok];
     });
-    // la casilla de la política de datos: sin ella el servidor no crea el pedido
     if (F.consent.checked) F.consent.removeAttribute('aria-invalid'); else F.consent.setAttribute('aria-invalid', 'true');
     if (!first && !F.consent.checked) first = [F.consent, 'Para pagar, marca la casilla de la política de tratamiento de datos.'];
     if (first) {
@@ -321,7 +303,7 @@
         method: 'envio',
         region: F.region.value,
         city: F.city.value.trim(),
-        option: F.shipOption?.value || null, // el servidor vuelve a cotizarla
+        option: F.shipOption?.value || null,
         address: F.address.value.trim(),
         details: F.details.value.trim(),
       },
@@ -339,16 +321,11 @@
     set('idNumber', data.idNumber);
     if (data.method === 'tienda') F.method.value = 'tienda';
     if (data.region) F.region.value = data.region;
-    if (data.city) F.city.dataset.want = data.city; // se elige cuando llegue la lista de municipios
+    if (data.city) F.city.dataset.want = data.city;
     set('address', data.address);
     set('details', data.details);
   }
 
-  /**
-   * Antes de ofrecer el pago, pregunta por el último pedido abierto en Wompi desde aquí. Si ya se aprobó (se pagó y
-   * se cerró Wompi sin volver), lleva a su recibo y devuelve true. Si sigue en proceso (PSE o Nequi tardan), lo avisa
-   * antes de pagar otra vez. Si se salió sin pagar o se rechazó, no dice nada.
-   */
   async function resumeLast() {
     const last = progress.lastPayment();
     if (!last) return false;
@@ -365,15 +342,14 @@
       return true;
     }
     if (order.status !== 'pending') {
-      progress.forgetPayment(order.reference); // se rechazó: nada que recordar
+      progress.forgetPayment(order.reference);
       return false;
     }
-    if (!order.paymentStarted || !checked) return false; // salió de Wompi sin pagar: puede pagar de nuevo sin problema
+    if (!order.paymentStarted || !checked) return false;
     form.insertAdjacentHTML('afterbegin', `<p class="pay__last mono">Tu pago del pedido ${esc(order.reference)} sigue en proceso con Wompi. Antes de pagar otra vez, <a class="link" href="${esc(last.path)}">mira su estado →</a></p>`);
     return false;
   }
 
-  /* ---------- Estados del panel ---------- */
   function showState(html) {
     form.hidden = true;
     stateEl.hidden = false;
@@ -435,7 +411,6 @@
   form.addEventListener('input', (e) => {
     e.target.removeAttribute('aria-invalid');
     if (msg.dataset.from === 'form') say('');
-    // la ciudad se cotiza al dejar de escribir (y al salir del campo)
     if (e.target.name === 'city') {
       clearTimeout(cityTimer);
       cityTimer = setTimeout(() => {
@@ -447,7 +422,6 @@
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (busy || !validate()) return;
-    // el envío cambió (otra ciudad o transportadora) y aún no se ve su precio: primero se muestra el total nuevo
     if (deliveryParams() !== quotedFor) {
       clearTimeout(cityTimer);
       const before = quote?.totalCents;
@@ -462,7 +436,6 @@
         return;
       }
     }
-    // sin un municipio de la lista (o sin precio de envío) no se paga
     const ship = quote?.shipping;
     if (ship?.method === 'envio' && (ship.blocker || ship.cents == null)) {
       if (!ship.place) F.city.setAttribute('aria-invalid', 'true');
@@ -485,11 +458,10 @@
     } catch (err) {
       busy = false;
       say(err.message, 'error', 'form');
-      loadQuote().catch(() => {}); // si cambió el stock o un drop cerró, el resumen lo muestra
+      loadQuote().catch(() => {});
     }
   });
 
-  /* ---------- Vuelta de Wompi: el resultado ---------- */
   const RESULT = {
     approved: { kicker: 'Pago aprobado', title: '¡Es <em class="echo" data-text="tuyo">tuyo</em>!', stamp: 'Pagado' },
     pending: { kicker: 'Confirmando con Wompi', title: 'Tu pago está en <em class="echo" data-text="camino">camino</em>.', stamp: 'En proceso' },
@@ -501,13 +473,12 @@
 
   function deliveryText(o) {
     if (o.delivery.method === 'tienda') return `Lo recoges en la tienda${quote?.pickup ? ` (${esc(quote.pickup.address)})` : ''}: te avisamos por correo cuando esté listo para recoger.`;
-    const place = `${o.delivery.city}, ${o.delivery.region}`.replace(/\.$/, ''); // «Bogotá D.C.» ya trae su punto
+    const place = `${o.delivery.city}, ${o.delivery.region}`.replace(/\.$/, '');
     const q = o.shippingQuote;
     const how = q ? ` Va con ${esc(q.carrierName)}${q.estimate ? ` (${esc(q.estimate.toLowerCase())})` : ''}.` : '';
     return `Lo enviamos a ${esc(o.delivery.address)}${o.delivery.details ? `, ${esc(o.delivery.details)}` : ''} · ${esc(place)}.${how}`;
   }
 
-  /** Ya despachado: con qué distribuidora y guía salió (o que ya está listo para recoger en la tienda). */
   function shipmentText(o) {
     const s = o.shipment;
     if (!s) return '';
@@ -517,7 +488,6 @@
   }
 
   async function celebrate(o) {
-    // solo al volver de pagar: abrir un recibo viejo desde «Mis pedidos» no repite el aviso de XP
     if (!TX && !(Date.now() - Date.parse(o.paidAt) < 15 * 60e3)) return;
     const flag = `dz.pago.xp.${o.reference}`;
     try {
@@ -530,11 +500,9 @@
       const { user: fresh } = await api('/api/auth/me');
       if (fresh) progress.gainXp(fresh, o.xp, `Compra · ${o.reference}`);
     } catch {
-      /* el XP ya está en la credencial; el aviso es solo un extra */
     }
   }
 
-  /** `view` es el estado del pedido, o «unpaid» si sigue pendiente y Wompi no tiene ningún pago suyo. */
   function renderResult(o, view = o.status) {
     const r = RESULT[view] ?? RESULT.error;
     document.title = `${r.kicker} · ${o.reference} — Dream Zone`;
@@ -619,7 +587,6 @@
     await check();
   }
 
-  /* ---------- Arranque ---------- */
   (async () => {
     try {
       ({ user } = await api('/api/auth/me'));
@@ -627,7 +594,7 @@
       user = null;
     }
     progress.setUser(user);
-    site = (await api('/api/site').catch(() => null))?.site ?? null; // el mensaje de gracias lo edita la curaduría
+    site = (await api('/api/site').catch(() => null))?.site ?? null;
     if (REF) await followOrder();
     else if (!(await resumeLast())) await startCheckout();
   })();

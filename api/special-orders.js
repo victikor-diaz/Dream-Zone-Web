@@ -8,14 +8,12 @@ import { consentOf, purgeStaleSpecialOrders } from '../lib/privacy.js';
 
 const newCode = () => `DZ-${randomBytes(3).toString('hex').toUpperCase()}`;
 
-/** Celular colombiano para WhatsApp: 10 dígitos que empiezan por 3 (acepta espacios, guiones y el +57). */
 export function whatsappNumber(value) {
   const digits = String(value ?? '').replace(/[\s().-]/g, '').replace(/^\+?57(?=3\d{9}$)/, '');
   if (!/^3\d{9}$/.test(digits)) throw new HttpError(400, 'Escribe tu WhatsApp: un celular de 10 dígitos que empiece por 3.');
   return digits;
 }
 
-/** POST /api/special-orders { piece, whatsapp, consent } — solicitud de "cazadores de reliquias"; respondemos por WhatsApp. */
 export default route({
   async POST(req, res) {
     res.setHeader('Cache-Control', CACHE.none);
@@ -27,10 +25,9 @@ export default route({
 
     const db = await getDb();
     await limit(db, `encargo:${clientIp(req)}`, { max: 8, windowMs: 60 * 60 * 1000, message: 'Ya enviaste varias fichas. Espera un rato o escríbenos directo por WhatsApp.' });
-    await purgeStaleSpecialOrders(db); // las fichas sin novedad en 6 meses (política de datos, cláusula 4)
+    await purgeStaleSpecialOrders(db);
     const orders = db.collection(COLLECTIONS.specialOrders);
 
-    // El código es corto y legible; ante una colisión (índice único) se genera otro.
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const code = newCode();
       try {

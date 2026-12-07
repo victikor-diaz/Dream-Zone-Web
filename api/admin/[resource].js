@@ -9,12 +9,6 @@ import team from '../../lib/admin/team.js';
 import orders from '../../lib/admin/orders.js';
 import sala from '../../lib/admin/sala.js';
 
-/*
- * Curaduría (solo admins): una sola función para todos los módulos del panel.
- *   /api/admin/products · site · drops · orders · sala · inbox · team
- * Cada recurso exporta sus métodos ({ req, res, db, auth }); aquí se comprueba la sesión,
- * el rol y, en las mutaciones, el origen de la petición.
- */
 const RESOURCES = { products, site, drops, orders, sala, inbox, team };
 
 async function dispatch(req, res) {

@@ -2,11 +2,6 @@ import { route, CACHE } from '../lib/http.js';
 import { getDb } from '../lib/mongodb.js';
 import { COLLECTIONS, toPublicDrop } from '../lib/catalog.js';
 
-/**
- * GET /api/drops — los drops activos (bundles de piezas con precio rebajado), del que cierra antes
- * al que cierra después. Un drop con alguna pieza que ya no está publicada no se muestra.
- * Los bundles se apartan desde POST /api/cart { dropCode }.
- */
 export default route({
   async GET(req, res) {
     const db = await getDb();

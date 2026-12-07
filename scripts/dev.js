@@ -1,8 +1,3 @@
-/*
- * Servidor local que imita a Vercel: sirve /public como estático y enruta /api/<nombre>
- * a api/<nombre>.js con los mismos helpers (req.query, req.cookies, req.body,
- * res.status, res.json, res.send). Sin dependencias; en producción no se usa.
- */
 import http from 'node:http';
 import { networkInterfaces } from 'node:os';
 import { readFile, readdir, stat } from 'node:fs/promises';
@@ -13,7 +8,7 @@ const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const PUBLIC_DIR = join(ROOT, 'public');
 const API_DIR = join(ROOT, 'api');
 const PORT = Number(process.env.PORT) || 3000;
-const MAX_BODY = 4.5 * 1024 * 1024; // mismo límite de cuerpo que Vercel Functions
+const MAX_BODY = 4.5 * 1024 * 1024;
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -57,7 +52,6 @@ function readBody(req) {
   });
 }
 
-/** Añade los helpers de Vercel Functions (Node.js runtime). */
 async function withVercelHelpers(req, res, url) {
   req.query = Object.fromEntries(url.searchParams);
   req.cookies = parseCookies(req.headers.cookie);
@@ -105,7 +99,6 @@ async function isKind(path, kind) {
   }
 }
 
-/** Resuelve /api/a/b como Vercel: api/a/b.js y, si no existe, un archivo dinámico api/a/[param].js. */
 async function resolveApi(pathname) {
   const parts = pathname.slice('/api/'.length).replace(/\/$/, '').split('/');
   if (parts.some((p) => !/^[a-z0-9-]+$/.test(p))) return null;
@@ -131,15 +124,11 @@ async function handleApi(req, res, url) {
   const target = await resolveApi(url.pathname);
   if (!target) return notFound(res);
   await withVercelHelpers(req, res, url);
-  Object.assign(req.query, target.params); // Vercel mezcla los segmentos dinámicos en req.query
+  Object.assign(req.query, target.params);
   const mod = await import(pathToFileURL(target.file).href);
   await mod.default(req, res);
 }
 
-/**
- * Igual que `cleanUrls` en vercel.json: /cuenta sirve public/cuenta.html y /cuenta.html redirige (308) a /cuenta
- * conservando la búsqueda (?ref=…); /index.html va a /.
- */
 async function handleStatic(req, res, url) {
   let pathname = decodeURIComponent(url.pathname);
   if (/\.html$/i.test(pathname)) {
@@ -163,7 +152,6 @@ async function handleStatic(req, res, url) {
   }
 }
 
-/** Igual que Vercel: si existe public/404.html se sirve para rutas estáticas inexistentes. */
 async function notFound(res, { page = false } = {}) {
   if (page) {
     try {
@@ -171,7 +159,6 @@ async function notFound(res, { page = false } = {}) {
       res.writeHead(404, { 'Content-Type': TYPES['.html'] });
       return res.end(html);
     } catch {
-      /* sin 404.html: respuesta de texto */
     }
   }
   res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -197,7 +184,6 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-/** Las IP de este equipo en la red local: con ellas se entra desde el celular u otro PC conectado al mismo wifi. */
 const lanUrls = () => Object.values(networkInterfaces()).flat()
   .filter((a) => a && a.family === 'IPv4' && !a.internal && !a.address.startsWith('169.254.'))
   .map((a) => `http://${a.address}:${PORT}`);

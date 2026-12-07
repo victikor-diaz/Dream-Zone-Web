@@ -1,12 +1,3 @@
-/*
- * Concilia con Wompi los pedidos que siguen «pending», a mano. En producción lo hace solo /api/checkout/conciliar
- * cada 5 minutos con los de la última semana: esto queda para revisar y para pedidos más viejos.
- *   npm run pago:conciliar                          → muestra qué dice Wompi de cada pedido pendiente (no cambia nada)
- *   npm run pago:conciliar -- --aplicar             → aplica lo que dice Wompi (aprobado, rechazado…) y manda los correos
- *   npm run pago:conciliar -- DZ261019-ABC123 [--aplicar] → solo ese pedido
- * Pasa por applyTransaction, igual que el aviso real: aprobar descuenta existencias, saca lo comprado del
- * carrito y suma el XP de la compra.
- */
 import { getDb, closeDb } from '../lib/mongodb.js';
 import { COLLECTIONS } from '../lib/catalog.js';
 import { applyTransaction } from '../lib/orders.js';
@@ -14,7 +5,6 @@ import { wompiConfig, transactionFor } from '../lib/wompi.js';
 import { mailPaidOrder } from '../lib/order-mail.js';
 import { mailEnabled } from '../lib/mailer.js';
 
-// pedidos reales: los enlaces de los correos van a la tienda publicada (APP_URL o el dominio de Vercel)
 const BASE = (process.env.APP_URL || 'https://dreamzonesh.com').replace(/\/+$/, '');
 const REF_RE = /^DZ\d{6}-[A-Z2-9]{6}$/;
 const args = process.argv.slice(2);
@@ -36,7 +26,7 @@ async function main() {
   }
   console.log(`> Wompi ${cfg.sandbox ? 'sandbox' : 'PRODUCCIÓN'} · ${apply ? 'aplicando cambios' : 'solo consulta (agrega --aplicar para guardar)'}`);
   for (const order of list) {
-    const tx = await transactionFor(cfg, order.reference); // la aprobada o, si no hay, la más reciente
+    const tx = await transactionFor(cfg, order.reference);
     const head = `  ${order.reference} · ${money(order.totalCents)} · ${order.customer.email} · ${when(order.createdAt)}`;
     if (!tx) {
       console.log(`${head} · sin transacción en Wompi (no pagó)`);

@@ -7,11 +7,6 @@ import { textFilter, searchWords, productScore, vocabularyOf, correctWords } fro
 
 const SUGGEST_MAX = 6;
 
-/**
- * El buscador de la barra: las piezas que mejor calzan (hasta SUGGEST_MAX, ordenadas por productScore: nombre y
- * SKU antes que zona y formato, lo que hay antes que lo agotado), cuántas hay en total (las mismas que mostraría
- * el índice con ese texto) y, si ninguna calza, la búsqueda corregida («camsia» → «camisa») con sus piezas.
- */
 async function suggest(res, db, text, zones) {
   const products = db.collection(COLLECTIONS.products);
   const zoneName = new Map(zones.map((z) => [z.key, z.label]));
@@ -46,14 +41,6 @@ async function suggest(res, db, text, zones) {
   });
 }
 
-/**
- * GET /api/catalog?category=<zona>&q=<texto>&page=1&limit=10&index=1
- * Una página de piezas activas (las más nuevas primero), filtradas por zona y por texto (cada palabra en el nombre,
- * el SKU, el formato o el nombre de la zona), con el número de páginas, cuántas coinciden y el conteo por zona.
- * `index=1` suma los slugs de las INDEX_SIZE piezas más nuevas: la base de los logros de vistas (igual que
- * recordSeen en lib/auth.js).
- * GET /api/catalog?suggest=<texto> → el buscador de la barra (ver suggest).
- */
 export default route({
   async GET(req, res) {
     const db = await getDb();
@@ -88,7 +75,6 @@ export default route({
         ? products.find({ status: 'active' }, { projection: { slug: 1 } }).sort({ createdAt: -1 }).limit(INDEX_SIZE).toArray()
         : null,
     ]);
-    // una página que ya no existe (p. ej. se archivaron piezas) muestra la última
     const pages = Math.max(1, Math.ceil(matched / limit));
     const shown = Math.min(page, pages);
     const items = await products.find(filter).sort({ createdAt: -1, _id: -1 }).skip((shown - 1) * limit).limit(limit).toArray();
@@ -99,7 +85,7 @@ export default route({
     }
     const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
 
-    res.setHeader('Cache-Control', CACHE.live); // las existencias cambian con cada venta: copia de 10 s, no de 1 min
+    res.setHeader('Cache-Control', CACHE.live);
     res.status(200).json({
       products: items.map(toPublicProduct),
       page: shown,

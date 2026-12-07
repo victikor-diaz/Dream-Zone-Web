@@ -1,16 +1,7 @@
-/*
- * Catálogo de prueba: 15 piezas con precios de tienda colombiana (en centavos: 6990000 = $69.900) repartidas en
- * las zonas de la tienda (las claves son fijas; sus nombres los pone la curaduría: Camisas, Gorros, Llaveros,
- * Figuras, Billeteras y Accesorios). Sin fotos todavía: se ven con su ilustración. Nada se vende en preventa.
- * El cierre del drop es relativo a la ejecución del seed.
- */
-
 const cop = (pesos) => pesos * 100;
-/** Existencias por talla; el stock de la pieza es la suma. */
 const tallas = (map) => Object.entries(map).map(([size, stock]) => ({ size, stock }));
 
 export const products = [
-  // Camisas (zona «figuras»)
   {
     slug: 'camiseta-oversize-neon-ronin', sku: 'DZ-1001', name: 'Camiseta Oversize Neon Ronin', category: 'figuras',
     subtitle: 'Algodón 220 g · S a XL', icon: 'shirt', priceCents: cop(69900), rarity: 3, badge: 'nuevo', stock: 24,
@@ -30,7 +21,6 @@ export const products = [
     tone: '#ff5c9d',
     lore: 'Palmeras, monedas y fantasmas. Para el viernes casual que merece un high score.',
   },
-  // Gorros (zona «manga»)
   {
     slug: 'gorra-snapback-dream-zone', sku: 'DZ-1004', name: 'Gorra Snapback Dream Zone', category: 'manga',
     subtitle: 'Bordado 3D · talla única', icon: 'cap', priceCents: cop(64900), rarity: 3, badge: 'nuevo', stock: 15,
@@ -41,7 +31,6 @@ export const products = [
     subtitle: 'Malla trasera · ajustable', icon: 'cap', priceCents: cop(54900), rarity: 2, badge: null, stock: 10,
     lore: 'Insert coin to continue. Malla transpirable para jugar al sol.',
   },
-  // Llaveros (zona «retro»)
   {
     slug: 'llavero-control-16-bit', sku: 'DZ-1006', name: 'Llavero Control 16-Bit', category: 'retro',
     subtitle: 'Acrílico doble cara · 6 cm', icon: 'pad', priceCents: cop(15900), rarity: 1, badge: null, stock: 40,
@@ -57,7 +46,6 @@ export const products = [
     subtitle: 'Resina · brilla en la oscuridad', icon: 'cart', priceCents: cop(22900), rarity: 3, badge: 'ultimas', stock: 4,
     lore: 'Sopla el conector antes de usarlo. No sirve de nada, pero es tradición.',
   },
-  // Figuras (zona «tcg»)
   {
     slug: 'figura-mecha-koga-18cm', sku: 'DZ-1009', name: 'Figura Mecha Kōga 18 cm', category: 'tcg',
     subtitle: 'PVC articulado · 18 cm', icon: 'mecha', priceCents: cop(189900), rarity: 4, badge: 'nuevo', stock: 6,
@@ -75,7 +63,6 @@ export const products = [
     badge: 'ultimas', stock: 2,
     lore: 'Homologado para estanterías, convenciones y videollamadas de trabajo aburridas.',
   },
-  // Billeteras (zona «mesa»)
   {
     slug: 'billetera-pixel-heart', sku: 'DZ-1012', name: 'Billetera Pixel Heart', category: 'mesa',
     subtitle: 'Sintético · 6 bolsillos', icon: 'wallet', priceCents: cop(54900), rarity: 2, badge: null, stock: 14,
@@ -86,7 +73,6 @@ export const products = [
     subtitle: 'Cuero · grabado láser', icon: 'wallet', priceCents: cop(79900), rarity: 3, badge: 'nuevo', stock: 8,
     lore: 'El logo grabado al láser en cuero de verdad. Envejece mejor que tu partida guardada.',
   },
-  // Accesorios (zona «merch»)
   {
     slug: 'tote-bag-dream-zone', sku: 'DZ-1014', name: 'Tote Bag Dream Zone', category: 'merch',
     subtitle: 'Lona 12 oz · 38 × 42 cm', icon: 'bag', priceCents: cop(39900), rarity: 1, badge: null, stock: 35,
@@ -100,14 +86,12 @@ export const products = [
 ].map((p, i) => ({
   status: 'active',
   compareAtCents: null,
-  tone: null, // null → color de su zona
+  tone: null,
   images: [],
   ...p,
-  // el primero es el más nuevo (orden "Más nuevos" del índice)
   createdAt: new Date(Date.now() - i * 60 * 1000),
 }));
 
-/** Un drop es un bundle de piezas del catálogo con precio menor que la suma (aquí $74.700 → $59.900). */
 export function drop() {
   return {
     code: 'drop-027',

@@ -9,7 +9,6 @@ const MAX_LINES = 30;
 const EMPTY = { count: 0, items: [], subtotalCents: 0 };
 const dropName = (d) => `Drop #${String(d.number).padStart(3, '0')} · ${d.title}`;
 
-/** Drops de las líneas de bundle del carrito, por código. */
 async function cartDrops(db, items) {
   const codes = items.filter((i) => i.drop).map((i) => i.drop);
   if (!codes.length) return new Map();
@@ -17,27 +16,19 @@ async function cartDrops(db, items) {
   return new Map(drops.map((d) => [d.code, d]));
 }
 
-/** Una línea es una pieza en una talla (sin talla si no va por tallas) o un drop. */
 const sameLine = (item, target) => (target.drop
   ? item.drop === target.drop
   : !item.drop && item.slug === target.slug && (item.size ?? null) === (target.size ?? null));
 const withSize = (name, size) => (size ? `${name} · Talla ${size}` : name);
 
-/** Unidades de una pieza (en esa talla) que ya hay en el carrito: sueltas y dentro de los bundles. */
 function unitsInCart(items, drops, productSlug, size = null) {
   return items.reduce((n, i) => {
     if (i.slug === productSlug && (i.size ?? null) === size) return n + i.qty;
-    if (!size && i.drop && drops.get(i.drop)?.items?.includes(productSlug)) return n + i.qty; // los drops no llevan tallas
+    if (!size && i.drop && drops.get(i.drop)?.items?.includes(productSlug)) return n + i.qty;
     return n;
   }, 0);
 }
 
-/**
- * Resume el carrito con nombres y precios vigentes. Un bundle cuenta mientras su drop siga abierto;
- * si cerró, se lista como cerrado y queda fuera del total. Una pieza agotada o retirada (archivada o en
- * borrador) se lista con `out` («agotado» · «retirado») y tampoco suma: se ve en rojo para quitarla.
- * Las líneas de piezas o drops borrados salen del carrito (pruneCart) y `removed` dice cuántas.
- */
 async function summarize(db, cart) {
   const { items, removed } = await pruneCart(db, cart);
   if (!items.length) return removed ? { ...EMPTY, removed } : EMPTY;
@@ -88,10 +79,6 @@ async function summarize(db, cart) {
   };
 }
 
-/**
- * Suma `qty` a la línea ({ slug, size } o { drop }) o la crea; si la línea ya existe el upsert choca con
- * el _id y se incrementa. `size: null` también encuentra las líneas guardadas sin talla.
- */
 async function addLine(carts, cartId, line, qty, now) {
   const match = line.drop ? { drop: line.drop } : { slug: line.slug, size: line.size ?? null };
   const doc = line.drop ? { drop: line.drop } : { slug: line.slug, ...(line.size ? { size: line.size } : {}) };
@@ -114,7 +101,6 @@ async function addLine(carts, cartId, line, qty, now) {
   }
 }
 
-/** Límites comunes de una línea: unidades por línea y líneas por carrito. */
 function checkLine(items, current, qty) {
   if (current + qty > MAX_QTY_PER_ITEM) throw new HttpError(409, `Máximo ${MAX_QTY_PER_ITEM} unidades por producto.`);
   if (!current && items.length >= MAX_LINES) throw new HttpError(409, 'Tu carrito está lleno.');
@@ -168,8 +154,6 @@ async function addDrop({ req, res, db, body, qty }) {
     }
   }
 
-  // no hay cupo aparte: alcanzan los drops que permita la pieza con menos existencias (contando lo que ya está en
-  // el carrito, suelto o en otros bundles), y al pagar cada drop descuenta una unidad de cada pieza
   await addLine(carts, cartId, { drop: code }, qty, now);
   return {
     cartId,
@@ -178,7 +162,6 @@ async function addDrop({ req, res, db, body, qty }) {
   };
 }
 
-/** Cambia las unidades de una línea (0 la quita). */
 async function setLine({ req, res, db, body }) {
   const qty = body.qty;
   if (!Number.isInteger(qty) || qty < 0 || qty > MAX_QTY_PER_ITEM) throw new HttpError(400, `Las unidades van de 0 a ${MAX_QTY_PER_ITEM}.`);
@@ -200,7 +183,7 @@ async function setLine({ req, res, db, body }) {
   }
   if (diff === 0) return cartId;
   const now = new Date();
-  const match = isDrop ? { drop: value } : { slug: value, size }; // size null también encuentra las líneas sin talla
+  const match = isDrop ? { drop: value } : { slug: value, size };
   await carts.updateOne(
     { _id: cartId },
     qty === 0
@@ -211,12 +194,6 @@ async function setLine({ req, res, db, body }) {
   return cartId;
 }
 
-/**
- * GET   /api/cart                          → resumen del carrito de esta cookie
- * POST  /api/cart { productId, size?, qty? } → añade una pieza (size obligatorio si va por tallas)
- * POST  /api/cart { dropCode, qty? }       → añade el bundle de un drop activo (si alcanzan las existencias de sus piezas)
- * PATCH /api/cart { productId, size? | dropCode, qty } → fija las unidades de una línea (0 la quita)
- */
 export default route({
   async GET(req, res) {
     res.setHeader('Cache-Control', CACHE.none);

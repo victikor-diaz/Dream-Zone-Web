@@ -1,6 +1,3 @@
-/* DREAM ZONE — Curaduría, módulo Piezas: alta, edición y baja de piezas con fotos y vista previa en vivo.
-   Todo pasa por /api/admin/products y /api/media (solo admins; el servidor lo comprueba siempre).
-   Los demás módulos (Página, Drops, Buzón, Equipo) viven en admin-modules.js. */
 (() => {
   'use strict';
 
@@ -17,7 +14,6 @@
   };
   const fold = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-  /* Deben coincidir con lib/catalog.js */
   const ZONES = { figuras: 'Figuras', manga: 'Manga', retro: 'Retro', tcg: 'TCG & rol', mesa: 'Mesa', merch: 'Merch' };
   const ICONS = { mecha: 'Mecha', d20: 'Dado D20', book: 'Libro', pad: 'Control', cards: 'Cartas', helmet: 'Casco', cart: 'Cartucho', shirt: 'Playera', meeple: 'Meeple', cap: 'Gorra', wallet: 'Billetera', bag: 'Bolso' };
   const BADGES = [['', 'Ninguna'], ['nuevo', 'Nuevo'], ['ultimas', 'Últimas'], ['oferta', 'Oferta']];
@@ -44,7 +40,6 @@
     try {
       data = await res.json();
     } catch {
-      /* respuesta sin JSON */
     }
     if (!res.ok) {
       const err = new Error(data?.error || `Error ${res.status}`);
@@ -54,7 +49,6 @@
     return data;
   }
 
-  /* ---------- Avisos (barra de estado) ---------- */
   const statusbar = $('#statusbar');
   let noticeTimer = 0;
   function notify(msg, { tone = 'ok', tag } = {}) {
@@ -66,15 +60,14 @@
     noticeTimer = setTimeout(() => statusbar.classList.remove('is-on'), tone === 'error' ? 5000 : 2600);
   }
 
-  /* ---------- Estado ---------- */
   const state = {
     user: null,
     products: [],
     filter: 'all',
     query: '',
-    current: null, // pieza guardada que se está editando (null = pieza nueva)
+    current: null,
     open: false,
-    images: [], // [{ id, url, cutout, fresh?, uploading?, key }]
+    images: [],
     snapshot: '',
     createdAtInitial: '',
     slugTouched: false,
@@ -88,11 +81,9 @@
   const listEl = $('#cur-list');
   const cur = $('#cur');
 
-  /* ---------- Opciones del formulario (se generan una vez) ---------- */
   function radioChip(name, value, label, attrs = '') {
     return `<label class="chip" ${attrs}><input class="sr-only" type="radio" name="${name}" value="${esc(value)}">${esc(label)}</label>`;
   }
-  /** Una ficha por zona (las define el módulo Página); conserva la elegida al rehacerlas. */
   function renderZoneChips() {
     const chosen = form.querySelector('input[name="category"]:checked')?.value;
     $('#opt-category').innerHTML = Object.entries(ZONES).map(([k, v]) => radioChip('category', k, v, `data-zone="${k}"`)).join('');
@@ -130,15 +121,9 @@
     if (input) input.checked = true;
   }
 
-  /* ---------- Utilidades de datos ---------- */
   const slugify = (s) => fold(s).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80).replace(/-+$/, '');
   const digits = (sku) => (sku || '').replace(/\D/g, '') || '—';
-  /** Pesos sin centavos se escriben enteros (59900), con centavos con punto (59900.50). */
   const centsToInput = (c) => (c % 100 === 0 ? String(c / 100) : (c / 100).toFixed(2));
-  /**
-   * Precio escrito a mano → centavos (NaN si no es un precio). Entiende el formato colombiano
-   * («59.900», «1.299.900,50»), el gringo («59,900.50») y el número pelado («59900»).
-   */
   function parseMoney(value) {
     let clean = String(value).replace(/[\s$]/g, '');
     if (/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(clean)) clean = clean.replace(/\./g, '').replace(',', '.');
@@ -166,7 +151,6 @@
     return slug;
   }
   const toneOf = (data) => (HEX_RE.test(data.tone ?? '') ? data.tone : null);
-  /* ---------- Formulario ⇄ datos ---------- */
   function readTone() {
     const value = radio('tone');
     if (value === 'custom') return $('#tone-custom').value.toLowerCase();
@@ -198,7 +182,6 @@
       lore: F.lore.value.trim(),
       weightGrams: F.weight.value === '' ? null : Number(F.weight.value),
       status: radio('status') || 'draft',
-      // solo se manda si la cambiaste (el input pierde los segundos y reordenaría el índice)
       createdAt: F.createdAt.value && F.createdAt.value !== state.createdAtInitial ? new Date(F.createdAt.value).toISOString() : null,
       images: state.images.filter((img) => img.id).map((img) => img.id),
     };
@@ -228,12 +211,10 @@
     renderThumbs();
   }
 
-  /* ---------- Tallas: existencias por talla (el total es la suma) ---------- */
-  const SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL']; // igual que SIZES en lib/catalog.js
+  const SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
   $('#sizes-grid').innerHTML = SIZES.map((s) => `
     <label class="sizes-ed__cell"><span class="mono">${s}</span><input type="number" min="0" max="100000" step="1" inputmode="numeric" data-size="${s}" placeholder="—" aria-label="Unidades en talla ${s}"></label>`).join('');
   const sizeInputs = () => $$('[data-size]', $('#sizes-grid'));
-  /** Las tallas con un número (también 0: se muestra agotada); las vacías no se venden. */
   const readSizes = () => sizeInputs()
     .filter((el) => el.value !== '')
     .map((el) => ({ size: el.dataset.size, stock: Number(el.value) }));
@@ -259,7 +240,6 @@
   }
   form.addEventListener('input', (e) => { if (e.target.matches('[data-size]')) F.stock.value = String(sizesTotal()); });
   F.hasSizes.addEventListener('change', () => {
-    // al activar las tallas, lo que había en stock arranca en M para no perderlo de vista
     if (F.hasSizes.checked && !readSizes().length && Number(F.stock.value) > 0) $('[data-size="M"]').value = F.stock.value;
     paintSizes();
   });
@@ -267,7 +247,6 @@
   const isDirty = () => state.open && JSON.stringify(readForm()) !== state.snapshot;
   const takeSnapshot = () => { state.snapshot = JSON.stringify(readForm()); };
 
-  /* ---------- Índice de piezas ---------- */
   function matches(p) {
     if (state.filter !== 'all' && p.status !== state.filter) return false;
     const q = fold(state.query.trim());
@@ -286,7 +265,7 @@
       <li class="it${open ? ' is-open' : ''}" data-zone="${esc(p.category)}"${tone}>
         <button class="it__btn" type="button" data-open="${esc(p._id)}"${open ? ' aria-current="true"' : ''}>
           <span class="it__thumb">${thumb}</span>
-          <span class="it__main"><span class="it__name">${esc(p.name)}</span><span class="it__meta mono">${esc(p.sku)} · ${esc(ZONES[p.category] ?? p.category)}</span></span>
+          <span class="it__main"><span class="it__name">${esc(p.name)}</span><span class="it__meta mono">${esc(p.sku)} · ${esc(ZONES[p.category] ?? p.category)}${p.weightGrams == null ? ' · <span class="it__warn">sin peso</span>' : ''}</span></span>
           <span class="it__status mono" data-status="${esc(p.status)}">${esc(STATUS_LABEL[p.status] ?? p.status)}</span>
           <span class="it__side mono"><span>${money(p.priceCents)}</span><span class="it__stock">${p.stock} u.</span></span>
         </button>
@@ -329,13 +308,11 @@
     if (p && confirmLeave()) openProduct(p);
   });
 
-  /* ---------- Abrir / cerrar el editor ---------- */
   function confirmLeave() {
     return !isDirty() || window.confirm('Tienes cambios sin guardar en esta pieza. ¿Descartarlos?');
   }
 
   function showEditor() {
-    // en móvil el editor reemplaza a la lista: se recuerda dónde iba para volver ahí con «← Piezas»
     if (!state.open) state.listY = window.scrollY;
     state.open = true;
     form.hidden = false;
@@ -368,7 +345,7 @@
     });
     showEditor();
     takeSnapshot();
-    if (prefill) state.snapshot = ''; // un duplicado nace con cambios pendientes
+    if (prefill) state.snapshot = '';
     refresh();
     renderList();
     setState(prefill ? 'Copia sin guardar: revisa nombre, slug y SKU.' : 'Pieza nueva · se crea como borrador.', prefill ? 'dirty' : '');
@@ -387,7 +364,6 @@
     if (!window.matchMedia('(min-width: 1024px)').matches) window.scrollTo({ top: state.listY ?? 0 });
   }
 
-  /** Subidas de esta sesión que nunca se guardaron: se borran para no dejar huérfanas. */
   function discardFreshUploads() {
     state.images.filter((img) => img.fresh && img.id).forEach((img) => {
       api(`/api/media?id=${img.id}`, { method: 'DELETE', body: {} }).catch(() => {});
@@ -412,11 +388,10 @@
       slug: uniqueSlug(base),
       sku: nextSku(),
       status: 'draft',
-      images: [], // las fotos pertenecen a una sola pieza
+      images: [],
       createdAt: null,
     });
   });
-  /* ---------- Estado del editor, pista del slug y vista previa ---------- */
   function setState(text, kind = '') {
     const el = $('#ed-state');
     el.textContent = text;
@@ -464,7 +439,6 @@
     return d.sizes ? `${d.stock} en stock · ${sizes} ${sizes === 1 ? 'talla' : 'tallas'}` : `${d.stock} en stock`;
   };
 
-  /** Hasta cuándo se ve «Nuevo» en la tienda: un mes desde la fecha de alta (una pieza sin fecha, desde hoy). Igual que lib/catalog.js. */
   function newBadgeUntil() {
     const until = F.createdAt.value ? new Date(F.createdAt.value) : new Date();
     until.setMonth(until.getMonth() + 1);
@@ -493,7 +467,6 @@
     const photo = $('#pv-photo');
     $('#pv-card').classList.toggle('has-photo', Boolean(cover));
     photo.hidden = !cover;
-    // como en el visor de la tienda: la foto recortada a su contorno dentro de un marco cuadrado (js/photo.js)
     const want = cover?.url ?? '';
     if (photo.dataset.src !== want) {
       photo.dataset.src = want;
@@ -512,7 +485,7 @@
     $('#pv-lore').textContent = d.lore ? `“${d.lore}”` : '';
     $('#pv-lore').hidden = !d.lore;
     $('#pv-specs').innerHTML = [
-      ['Formato', esc(d.subtitle || '—')],
+      ['Material', esc(d.subtitle || '—')],
       ['Rareza', `${pips(d.rarity)}<span class="rar" data-r="${d.rarity}">${RARITY[d.rarity]}</span>`],
       ['Existencias', d.stock > 0 ? esc(stockText(d)) : '<span class="is-out">Agotado</span>'],
       ['SKU', esc(d.sku || '—')],
@@ -557,7 +530,6 @@
   F.sku.addEventListener('blur', () => { F.sku.value = F.sku.value.trim().toUpperCase(); refresh(); });
   F.slug.addEventListener('blur', () => { F.slug.value = slugify(F.slug.value); refresh(); });
 
-  /* ---------- Imágenes: encuadrar y optimizar en el navegador (js/photo.js) y subir ---------- */
   const toBase64 = (blob) => new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result).split(',')[1]);
@@ -565,7 +537,6 @@
     reader.readAsDataURL(blob);
   });
 
-  /** Recorta la foto al contorno de la pieza, le deja el aire de siempre y la lleva al tamaño estándar. */
   async function prepareImage(file) {
     const { blob, cutout } = await window.DZPhoto.prepare(file);
     return { data: await toBase64(blob), cutout };
@@ -625,7 +596,6 @@
     if (i < 0) return;
     if (btn.hasAttribute('data-remove')) {
       const [img] = state.images.splice(i, 1);
-      // si nunca se guardó en la pieza se borra ya; si estaba guardada, se borra al guardar
       if (img.fresh && img.id) api(`/api/media?id=${img.id}`, { method: 'DELETE', body: {} }).catch(() => {});
     } else {
       const j = i + Number(btn.dataset.move);
@@ -650,7 +620,6 @@
     e.preventDefault();
     if (e.dataTransfer?.files?.length) addFiles(e.dataTransfer.files);
   });
-  /* ---------- Guardar ---------- */
   function fail(input, message) {
     if (input) {
       input.setAttribute('aria-invalid', 'true');
@@ -661,10 +630,9 @@
     return null;
   }
 
-  /** Revisión rápida antes de mandar (el servidor vuelve a validar todo). */
   function validate(d) {
     if (d.name.length < 2) return fail(F.name, 'El nombre necesita al menos 2 caracteres.');
-    if (d.subtitle.length < 2) return fail(F.subtitle, 'Escribe el formato (ej. Figura · Esc. 1/100).');
+    if (d.subtitle.length < 2) return fail(F.subtitle, 'Escribe el material (ej. Goma o PVC).');
     if (!SLUG_RE.test(d.slug)) return fail(F.slug, 'Slug inválido: minúsculas, números y guiones.');
     if (!SKU_RE.test(d.sku)) return fail(F.sku, 'SKU inválido: letras, números y guiones (2 a 24).');
     if (!Number.isFinite(d.priceCents)) return fail(F.price, 'Precio inválido (ej. 59.900).');
@@ -676,7 +644,10 @@
       if (bad) return fail($(`[data-size="${bad.size}"]`), `Las unidades de la talla ${bad.size} deben ser un entero ≥ 0.`);
     } else if (!Number.isInteger(d.stock) || d.stock < 0) return fail(F.stock, 'Las existencias deben ser un entero ≥ 0.');
     if (d.weightGrams !== null && (!Number.isInteger(d.weightGrams) || d.weightGrams < 1 || d.weightGrams > 50000)) {
-      return fail(F.weight, 'El peso va en gramos, de 1 a 50.000 (o vacío).');
+      return fail(F.weight, 'El peso va en gramos, de 1 a 50.000.');
+    }
+    if (d.status === 'active' && d.weightGrams === null) {
+      return fail(F.weight, 'Escribe el peso en gramos para publicarla, o guárdala como borrador.');
     }
     if (state.uploads > 0) return fail(null, 'Espera a que terminen de subir las imágenes.');
     return d;
@@ -727,7 +698,6 @@
     save();
   });
 
-  /* ---------- Eliminar (confirmación en el mismo botón) ---------- */
   const removeBtn = $('#ed-delete');
   let armedUntil = 0;
   let armTimer = 0;
@@ -739,7 +709,7 @@
   }
   removeBtn.addEventListener('click', async () => {
     if (!state.current) {
-      closeEditor(); // una pieza nueva sin guardar solo se descarta
+      closeEditor();
       return;
     }
     if (Date.now() > armedUntil) {
@@ -765,9 +735,8 @@
     }
   });
 
-  /* ---------- Teclado ---------- */
   document.addEventListener('keydown', (e) => {
-    if ((document.body.dataset.view ?? 'piezas') !== 'piezas') return; // los otros módulos tienen sus atajos
+    if ((document.body.dataset.view ?? 'piezas') !== 'piezas') return;
     const key = e.key.toLowerCase();
     if ((e.ctrlKey || e.metaKey) && key === 's') {
       e.preventDefault();
@@ -793,7 +762,6 @@
     if (isDirty()) e.preventDefault();
   });
 
-  /* ---------- Zonas editadas en el módulo Página (admin-modules.js): nombres, colores, nuevas y quitadas ---------- */
   window.addEventListener('dz:zones', (e) => {
     const zones = Array.isArray(e.detail) ? e.detail : [];
     if (!zones.length) return;
@@ -804,10 +772,9 @@
     if (state.open) refresh();
   });
 
-  /* ---------- Sesión ---------- */
   $('#logout').addEventListener('click', async () => {
     if (!confirmLeave()) return;
-    state.snapshot = JSON.stringify(readForm()); // ya confirmado: no volver a preguntar al salir
+    state.snapshot = JSON.stringify(readForm());
     try {
       await api('/api/auth/logout', { method: 'POST', body: {} });
     } finally {
@@ -835,7 +802,6 @@
       $('#gate-text').textContent = `Tu credencial (${user.email}) no tiene permisos de curaduría.`;
       return;
     }
-    // admin-modules.js arma la navegación y muestra el módulo que pida la URL (#piezas por defecto)
     window.DZ_ADMIN_USER = user;
     window.dispatchEvent(new CustomEvent('dz:admin', { detail: { user } }));
     try {
