@@ -1,4 +1,7 @@
+// Piezas y drop de ejemplo que carga npm run seed.
+// Pesos a centavos.
 const cop = (pesos) => pesos * 100;
+// Existencias por talla; el stock de la pieza es la suma.
 const tallas = (map) => Object.entries(map).map(([size, stock]) => ({ size, stock }));
 
 export const products = [
@@ -92,6 +95,7 @@ export const products = [
   createdAt: new Date(Date.now() - i * 60 * 1000),
 }));
 
+// Un drop de ejemplo: un bundle de piezas con precio menor que la suma.
 export function drop() {
   return {
     code: 'drop-027',

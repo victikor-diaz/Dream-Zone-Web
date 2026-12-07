@@ -1,3 +1,4 @@
+// Tienda: visor, índice, drops, carrito, terminal, arcade, buscador, formularios y contenido de la curaduría.
 (() => {
   'use strict';
 
@@ -10,6 +11,7 @@
   const term = document.getElementById('term');
   const ICONS = new Set(['mecha', 'd20', 'book', 'pad', 'cards', 'helmet', 'cart', 'shirt', 'meeple', 'cap', 'wallet', 'bag']);
   const RARITY = ['', 'Común', 'Poco común', 'Rara', 'Épica', 'Legendaria', 'Mítica'];
+  // Zonas del índice; la curaduría las define y hasta que llegan se usan las de partida.
   let zoneList = [
     { key: 'figuras', label: 'Figuras', color: '#3db8f5' },
     { key: 'manga', label: 'Manga', color: '#ff5c9d' },
@@ -22,26 +24,35 @@
   const MAX_SLOTS = 30;
   const MAX_QTY = 5;
   const HEX_RE = /^#[0-9a-f]{6}$/i;
+  // Dentro de la curaduría la tienda se abre en un iframe como vista previa en vivo.
   const PREVIEW = new URLSearchParams(window.location.search).has('preview') && window.parent !== window;
 
+  // Escapa texto para meterlo en HTML.
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => (
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
   ));
+  // Dinero en pesos con el formato de Colombia.
   const money = (cents) => {
     const whole = cents % 100 === 0;
     return `$${(cents / 100).toLocaleString('es-CO', { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: 2 })}`;
   };
   const num = (n) => Number(n).toLocaleString('en-US');
+  // Quita tildes y pasa a minúsculas.
   const fold = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  // Número de entrada de la pieza, sacado de su SKU.
   const entryNo = (p) => (p.sku || '').replace(/\D/g, '') || '—';
+  // Color de la pieza: el propio o el de su zona.
   const hexOf = (p) => {
     const n = Number.parseInt(entryNo(p), 10);
     return Number.isNaN(n) ? '' : `0x${n.toString(16).toUpperCase().padStart(4, '0')}`;
   };
+  // Desplaza la página hasta una sección.
   const goTo = (sel) => $(sel)?.scrollIntoView({ behavior: reduceMotion.matches ? 'auto' : 'smooth' });
+  // Color propio de la pieza, si la curaduría le puso uno.
   const toneOf = (p) => (HEX_RE.test(p.tone ?? '') ? p.tone : null);
 
 
+  // Llama a la API; si no hay internet o el servidor falla, lanza un mensaje claro.
   async function api(path, { method = 'GET', body } = {}) {
     let res;
     try {
@@ -63,12 +74,14 @@
     return data;
   }
 
+  // Barra de estado: avisos en cola, uno a la vez.
   const statusbar = $('#statusbar');
   const statusTag = $('#statusbar-tag');
   const statusMsg = $('#statusbar-msg');
   const queue = [];
   let showing = false;
 
+  // Muestra el siguiente aviso de la cola.
   function nextNotice() {
     const item = queue.shift();
     if (!item) {
@@ -83,11 +96,13 @@
     statusbar.classList.add('is-on');
     setTimeout(nextNotice, item.tone === 'error' ? 4200 : 2800);
   }
+  // Pone un aviso en la cola.
   function notify(msg, { tone = 'ok', tag } = {}) {
     queue.push({ msg, tone, tag });
     if (!showing) nextNotice();
   }
 
+  // Fecha de la edición en el pie.
   const today = $('#today');
   if (today) {
     const d = new Date();
@@ -95,6 +110,7 @@
     today.textContent = `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${String(d.getFullYear()).slice(2)}`;
   }
   const stillBtn = $('#still-toggle');
+  // Botón del pie para pausar y reanudar las animaciones; la elección se guarda en el navegador.
   const paintStill = () => {
     stillBtn.textContent = document.documentElement.classList.contains('is-still') ? 'Reanudar animaciones' : 'Pausar animaciones';
   };
@@ -114,6 +130,7 @@
   $$('[data-term-key]').forEach((el) => { el.textContent = isMac ? '⌘ K' : 'Ctrl K'; });
 
   const PER_PAGE = 10;
+  // Estado de la tienda: piezas, zona, página, carrito, drops y pieza en el visor.
   const state = {
     products: [],
     catalogFailed: false,
@@ -136,23 +153,29 @@
     counts: null,
   };
 
+  // Busca una pieza aunque esté en otra página o zona, o venga de un drop.
   const findProduct = (id) => state.products.find((p) => p.id === id)
     ?? state.known.get(id)
     ?? state.drops.flatMap((d) => d.items).find((p) => p.id === id)
     ?? null;
+  // Drops activos que traen esta pieza.
   const dropsWith = (id) => state.drops.filter((d) => d.items.some((p) => p.id === id));
+  // Lugar de la pieza en el índice filtrado, como «13 / 27».
   function positionOf(id) {
     const i = state.products.findIndex((p) => p.id === id);
     return i >= 0 ? `${pad((state.page - 1) * PER_PAGE + i + 1)} / ${pad(state.matched)}` : '';
   }
 
+  // Rareza en cuadros, de 1 a 5.
   const pips = (rarity) => {
     const r = Math.min(6, Math.max(1, Number(rarity) || 1));
     const cells = Array.from({ length: Math.max(5, r) }, (_, k) => `<i${k < r ? ' class="on"' : ''}></i>`).join('');
     return `<span class="pips" data-r="${r}" aria-hidden="true">${cells}</span>`;
   };
+  // Nombre de la rareza con su color.
   const rarityLabel = (r) => `<span class="rar" data-r="${r}">${RARITY[r]}</span>`;
 
+  // Etiqueta de la pieza: Nuevo, Últimas, Oferta o Agotada.
   function tagFor(p) {
     switch (p.badge) {
       case 'nuevo': return { text: 'Nuevo', tone: 'new' };
@@ -166,12 +189,14 @@
     }
   }
 
+  // Texto de existencias de la pieza.
   function stockText(p) {
     if (p.stock <= 0) return 'Agotado';
     const sizes = (p.sizes ?? []).filter((s) => s.stock > 0).length;
     return p.sizes ? `${p.stock} en stock · ${sizes} ${sizes === 1 ? 'talla' : 'tallas'}` : `${p.stock} en stock`;
   }
 
+  // Etiqueta y estado del botón de compra; con tallas espera a que se elija una.
   function buyState(p) {
     if (p.stock <= 0) return { label: 'Agotado', disabled: true };
     if (!p.sizes) return { label: 'Al carrito', disabled: false };
@@ -179,6 +204,7 @@
     return size ? { label: `Al carrito · ${size}`, disabled: false } : { label: 'Elige tu talla', disabled: true };
   }
 
+  // Drops: cuenta regresiva, ahorro y estado del botón del bundle.
   function formatRemaining(ms) {
     let t = Math.max(0, Math.floor(ms / 1000));
     const d = Math.floor(t / 86400); t %= 86400;
@@ -189,25 +215,31 @@
     const left = Date.parse(iso) - Date.now();
     return left > 0 ? formatRemaining(left) : 'cerrado';
   };
+  // Lo que se ahorra con el bundle frente a comprar sus piezas por separado.
   function saving(d) {
     const cents = d.regularCents - d.priceCents;
     return cents > 0 ? { cents, pct: Math.round((cents / d.regularCents) * 100) } : null;
   }
+  // Une una lista con comas y «y».
   const listJoin = (parts) => (parts.length > 1 ? `${parts.slice(0, -1).join(', ')} y ${parts[parts.length - 1]}` : parts[0] ?? '');
+  // Cuántos drops alcanzan: manda la pieza con menos existencias.
   function dropStock(d) {
     if (!d.items.length) return { left: 0, low: null };
     const low = d.items.reduce((a, b) => ((b.stock ?? 0) < (a.stock ?? 0) ? b : a));
     return { left: Math.max(0, low.stock ?? 0), low };
   }
+  // Estado del botón de un drop; en rojo si no alcanzan las existencias.
   function dropBuyState(d, label) {
     if (Date.now() >= Date.parse(d.endsAt)) return { label: 'Drop cerrado', disabled: true };
     if (dropStock(d).left <= 0) return { label: 'Drop agotado', disabled: true, out: true };
     return { label, disabled: false };
   }
 
+  // Logros y niveles: la lógica vive en progress.js.
   const progress = window.DZProgress;
   progress.configure({ preview: PREVIEW });
   const unlock = (id) => { progress.unlock(id); };
+  // Escalera de niveles con su XP, nombres y beneficios.
   function renderLadder() {
     const s = progress.stats();
     const mine = state.user ? s.level : 0;
@@ -226,9 +258,11 @@
     }).join('');
   }
 
+  // Registro de piezas: sin ver, vista o en el carrito.
   let seenTimer = 0;
   let seenTimerId = null;
 
+  // Cuántas piezas del índice se han visto.
   function seenInCatalog() {
     if (!state.allIds.size) return progress.seenCount();
     let n = 0;
@@ -236,10 +270,12 @@
     return n;
   }
 
+  // Actualiza el contador del registro.
   function updateRegistry() {
     $('#registry').textContent = `${pad(seenInCatalog())} vistas · ${pad(state.owned.size)} en el carrito`;
   }
 
+  // Marca en el índice, el visor y el contador lo que ya se vio.
   function paintSeen() {
     $$('.row').forEach((row) => {
       const { id } = row.dataset;
@@ -252,10 +288,12 @@
     updateRegistry();
   }
 
+  // Registra una pieza como vista.
   function markSeen(id) {
     if (state.selectedId === id) progress.markSeen(id);
   }
 
+  // Visor.
   const viewer = $('#viewer');
   const stage = $('#v-stage');
   const stageIll = $('.stage__ill');
@@ -269,6 +307,7 @@
   const vImg = $('#v-img');
   const vPlates = $('#v-plates');
   const vZoom = $('#v-zoom');
+  // Estado del zoom del visor.
   const ZOOM_MIN = 1.5;
   const ZOOM_MAX = 4;
   const ZOOM_START = 2.5;
@@ -278,6 +317,7 @@
 
   const entryLine = (p) => `Entrada nº ${entryNo(p)} · ${ZONES[p.category] ?? ''} · ${progress.hasSeen(p.id) ? 'registrada' : 'sin registrar'}`;
 
+  // Pinta el precio y el botón de compra de la pieza.
   function renderBuy(p) {
     const { label, disabled } = buyState(p);
     vBuy.dataset.add = p.id;
@@ -292,7 +332,9 @@
     paintPerk(p);
   }
 
+  // Tallas: una casilla por talla; las agotadas se ven tachadas.
   const sizeList = $('#v-size-list');
+  // Pinta las tallas de la pieza.
   function paintSizes(p) {
     const box = $('#v-sizes');
     box.hidden = !p?.sizes;
@@ -316,19 +358,23 @@
     $(`[data-size="${CSS.escape(btn.dataset.size)}"]`, sizeList)?.focus();
   });
 
+  // Precio con el descuento del nivel, redondeado al peso como en el servidor.
   const withPct = (cents, pct) => cents - Math.round((cents * pct) / 10000) * 100;
   const levelNow = () => progress.levelName(progress.stats().level);
+  // Bajo el precio: lo que paga esta credencial con su nivel.
   function paintPerk(p) {
     const el = $('#v-perk');
     const { productPct } = progress.perks();
     el.hidden = !productPct || !p || p.stock <= 0;
     if (!el.hidden) el.textContent = `Con tu nivel ${levelNow()}: ${money(withPct(p.priceCents, productPct))} al pagar (−${productPct}%)`;
   }
+  // En un drop: lo que pagaría Leyenda o Mítico.
   function dropPerk(d) {
     const { dropPct } = progress.perks();
     return dropPct ? `${levelNow()}: ${money(withPct(d.priceCents, dropPct))} al pagar (−${dropPct}% más)` : '';
   }
 
+  // En la ficha: los drops que traen esta pieza y lo que se ahorra con el bundle.
   function renderPieceDrops(p) {
     const list = dropsWith(p.id);
     vDrop.hidden = !list.length;
@@ -348,6 +394,7 @@
     }).join('');
   }
 
+  // Efecto de escaneo al cambiar de pieza, si no se pidió reducir el movimiento.
   function scanStage() {
     if (reduceMotion.matches) return;
     stage.classList.remove('is-swap');
@@ -355,8 +402,10 @@
     stage.classList.add('is-swap');
   }
 
+  // Fotos recortadas al contorno de la pieza con js/photo.js.
   const trimmed = (url) => (window.DZPhoto ? window.DZPhoto.trimmed(url) : Promise.resolve(url));
   let plateTicket = 0;
+  // Muestra una lámina de la pieza.
   function showPlate(p, i) {
     const img = p.images[i];
     const ticket = ++plateTicket;
@@ -375,6 +424,7 @@
     });
   }
 
+  // Pinta las fotos de la pieza; con varias aparecen las láminas 01, 02, 03…
   function renderPhotos(p) {
     const images = p.images ?? [];
     stage.classList.toggle('has-photo', images.length > 0);
@@ -401,6 +451,7 @@
     scanStage();
   });
 
+  // Pinta la ficha completa de la pieza en el visor.
   function renderViewer(p) {
     const changed = state.selectedId !== p.id;
     state.selectedId = p.id;
@@ -441,6 +492,7 @@
     markSelected();
   }
 
+  // Entrada 0000: la reliquia secreta del código Konami.
   function renderSecret() {
     state.selectedId = '__secret';
     $('#v-perk').hidden = true;
@@ -479,6 +531,7 @@
     if (!desktop.matches) openSheet();
   }
 
+  // Marca en el índice la pieza que está en el visor.
   function markSelected() {
     $$('.row').forEach((row) => {
       if (desktop.matches && row.dataset.id === state.selectedId) row.setAttribute('aria-current', 'true');
@@ -486,6 +539,7 @@
     });
   }
 
+  // Lleva una pieza al visor; solo cambia al elegirla, no al pasar el ratón.
   function select(id, { open = false } = {}) {
     const p = findProduct(id);
     if (!p) return;
@@ -501,6 +555,7 @@
     if (open && !desktop.matches) openSheet();
   }
 
+  // Inspección: la pieza gira siguiendo el cursor y su copia en degradado da profundidad.
   const signed = (v) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1).padStart(4, '0')}`;
   stage.addEventListener('pointermove', (e) => {
     if (zoom.on || e.pointerType !== 'mouse' || reduceMotion.matches || viewer.matches('.is-empty, .is-secret')) return;
@@ -526,6 +581,7 @@
     vRot.textContent = 'inspeccionar';
   });
 
+  // Zoom del visor: límites para que la foto no se salga del marco.
   function zoomBounds() {
     const w = vImg.offsetWidth || 1;
     const h = vImg.offsetHeight || 1;
@@ -534,6 +590,7 @@
     const y = ((h - Math.min(h, w / ratio)) / 2 / h) * 100;
     return { x0: x, x1: 100 - x, y0: y, y1: 100 - y };
   }
+  // Aplica el aumento y el punto de enfoque.
   function paintZoom() {
     const b = zoomBounds();
     zoom.ox = clampTo(zoom.ox, b.x0, b.x1);
@@ -544,11 +601,13 @@
     vZoom.setAttribute('aria-pressed', String(zoom.on));
     vZoom.setAttribute('aria-label', zoom.on ? `Salir del zoom (×${zoom.scale.toFixed(1)})` : 'Ampliar la foto');
   }
+  // Lleva el centro del aumento a un punto de la pantalla.
   function aimZoom(x, y) {
     const s = stage.getBoundingClientRect();
     zoom.ox = ((x - s.left - vPhoto.offsetLeft - vImg.offsetLeft) / (vImg.offsetWidth || 1)) * 100;
     zoom.oy = ((y - s.top - vPhoto.offsetTop - vImg.offsetTop) / (vImg.offsetHeight || 1)) * 100;
   }
+  // Activa o quita el zoom.
   function setZoom(on, at = null) {
     const can = stage.classList.contains('has-photo') && !viewer.matches('.is-empty, .is-secret') && vImg.hasAttribute('src');
     zoom.on = Boolean(on) && can;
@@ -568,6 +627,7 @@
     vRot.textContent = 'inspeccionar';
     paintZoom();
   }
+  // Distancia entre dos dedos, para el zoom con pellizco.
   const spread = () => {
     const [a, b] = [...zoom.pointers.values()];
     return Math.hypot(a.x - b.x, a.y - b.y) || 1;
@@ -633,10 +693,12 @@
     paintZoom();
   });
 
+  // Elemento al que vuelve el foco al cerrar un panel.
   const openerFor = (fallback) => (term.contains(document.activeElement) ? fallback : document.activeElement);
 
   const layers = [];
   let walled = [];
+  // Deja inerte todo lo que está fuera del panel abierto, para que Tab no se salga de él.
   function wallOff(keep) {
     walled.forEach((el) => { el.inert = false; });
     walled = [];
@@ -655,18 +717,21 @@
     };
     visit(document.body);
   }
+  // Abre una capa: el visor, el carrito, el menú o la terminal.
   function openLayer(...keep) {
     const i = layers.findIndex((l) => l[0] === keep[0]);
     if (i >= 0) layers.splice(i, 1);
     layers.push(keep);
     wallOff(keep);
   }
+  // Cierra una capa y devuelve el acceso a la anterior.
   function closeLayer(el) {
     const i = layers.findIndex((l) => l[0] === el);
     if (i >= 0) layers.splice(i, 1);
     wallOff(layers[layers.length - 1]);
   }
 
+  // Abre la hoja del visor en el celular.
   function openSheet() {
     sheetOpener = openerFor(null);
     viewer.classList.add('is-open');
@@ -676,6 +741,7 @@
     openLayer(viewer);
     $('.viewer__close').focus();
   }
+  // Cierra la hoja del visor y devuelve el foco.
   function closeSheet() {
     if (!viewer.classList.contains('is-open')) return;
     setZoom(false);
@@ -692,6 +758,7 @@
     markSelected();
   });
 
+  // Índice de piezas.
   const listEl = $('#products');
   const listStatus = $('#products-status');
   const productsCount = $('#products-count');
@@ -699,6 +766,7 @@
   let catalogRequest = 0;
   let keyboardSteps = 0;
 
+  // Fila de una pieza en el índice.
   function rowHtml(p, i) {
     const soldOut = p.stock <= 0;
     const tag = soldOut ? { text: 'Agotado', tone: 'out' } : tagFor(p);
@@ -723,6 +791,7 @@
       </li>`;
   }
 
+  // Mensaje del índice: cargando, vacío o error.
   function setListStatus(html, stateName) {
     listStatus.innerHTML = html;
     listStatus.hidden = !html;
@@ -730,6 +799,7 @@
     else delete listStatus.dataset.state;
   }
 
+  // Pinta las filas del índice.
   function renderList() {
     if (state.catalogFailed) return;
     const items = state.products;
@@ -743,6 +813,7 @@
     renderPager();
   }
 
+  // Páginas del índice: anterior, números y siguiente.
   const pager = $('#pager');
   function paintPager(el, page, pages) {
     el.hidden = pages <= 1;
@@ -771,6 +842,7 @@
     $('#indice-title').focus({ preventScroll: true });
   });
 
+  // Cuántas piezas hay en cada zona.
   function renderCounts(counts, total) {
     state.counts = { counts, total };
     $$('[data-count]').forEach((el) => {
@@ -779,6 +851,7 @@
     });
   }
 
+  // Carga una página del índice con la zona y la búsqueda elegidas.
   async function loadCatalog(category = 'todo', { page = 1, scroll = false } = {}) {
     const request = ++catalogRequest;
     listEl.setAttribute('aria-busy', 'true');
@@ -815,6 +888,7 @@
     }
   }
 
+  // Cambia de zona y vuelve a la primera página.
   function setZone(filter) {
     $$('.zone[data-filter]', zonesEl).forEach((z) => z.setAttribute('aria-pressed', String(z.dataset.filter === filter)));
     return loadCatalog(filter);
@@ -824,6 +898,7 @@
     if (zone) setZone(zone.dataset.filter);
   });
 
+  // Filtros del índice: «Todo» y una pestaña por zona.
   function renderZones() {
     const current = $('.zone[aria-pressed="true"]', zonesEl)?.dataset.filter ?? 'todo';
     const active = current === 'todo' || current in ZONES ? current : 'todo';
@@ -835,6 +910,7 @@
     if (active !== current) setZone('todo');
   }
 
+  // El color de cada zona tiñe todo lo que lleva data-zone.
   function paintZoneTones() {
     let tag = $('#dz-zones');
     if (!tag) {
@@ -849,12 +925,14 @@
     if (e.target.closest('[data-retry]')) setZone($('.zone[aria-pressed="true"]')?.dataset.filter ?? 'todo');
   });
 
+  // Al pasar el ratón por una fila se prepara su foto, sin mover el visor.
   listEl.addEventListener('pointerover', (e) => {
     const id = e.target.closest?.('.row')?.dataset.id;
     const url = id ? findProduct(id)?.images?.[0]?.url : null;
     if (url) trimmed(url);
   });
 
+  // Clic o Enter en una fila la lleva al visor; en el celular abre la hoja.
   listEl.addEventListener('click', (e) => {
     const main = e.target.closest('.row__main');
     if (main) select(main.closest('.row').dataset.id, { open: true });
@@ -864,6 +942,7 @@
     if (!state.size.get(pick.dataset.pickSize)) notify(`Elige la talla de ${pick.dataset.name}.`, { tag: 'talla' });
     requestAnimationFrame(() => $('.size:not(:disabled)', sizeList)?.focus());
   });
+  // Flechas o j y k para moverse entre filas.
   listEl.addEventListener('keydown', (e) => {
     const step = { ArrowDown: 1, k: 1, ArrowUp: -1, j: -1 }[e.key];
     if (!step || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -880,6 +959,7 @@
     }
   });
 
+  // El buscador del índice busca en todo el archivo al dejar de escribir.
   const search = $('#search');
   let searchTimer = 0;
   search.addEventListener('input', () => {
@@ -888,6 +968,7 @@
     searchTimer = setTimeout(() => loadCatalog(currentZone()), 250);
   });
 
+  // Drops: bundles de piezas con precio rebajado.
   const dropsList = $('#drops-list');
   const dropsStatus = $('#drops-status');
   const dropsPager = $('#drops-pager');
@@ -896,12 +977,14 @@
   const dropPages = () => Math.max(1, Math.ceil(state.drops.length / DROPS_PER_PAGE));
   const noDropText = () => copy('drops.empty', 'Sin drop activo. El próximo se está cocinando.');
 
+  // Miniatura de una pieza del bundle: su foto o su ícono.
   function thumb(p) {
     if (p.images?.length) return `<img src="${esc(p.images[0].url)}" alt="" loading="lazy" decoding="async">`;
     const icon = ICONS.has(p.icon) ? p.icon : 'mecha';
     return `<svg class="ill" viewBox="-4 -4 128 128" aria-hidden="true"><use href="#i-${icon}" width="120" height="120"/></svg>`;
   }
 
+  // Tarjeta de un drop.
   function dropCard(d) {
     const save = saving(d);
     const { left } = dropStock(d);
@@ -935,6 +1018,7 @@
       </li>`;
   }
 
+  // Pinta la sección Drops.
   function renderDrops() {
     const { drops } = state;
     dropPage = Math.min(dropPage, dropPages());
@@ -947,6 +1031,7 @@
     if (!drops.length) dropsStatus.innerHTML = `&gt; ${esc(noDropText())} <a class="link" href="#correo">Avísame por correo →</a>`;
   }
 
+  // Actualiza todo lo que depende de los drops: su sección, las etiquetas del índice y la ficha abierta.
   function renderDropsUI() {
     renderDrops();
     if (listEl.getAttribute('aria-busy') === 'false') renderList();
@@ -954,6 +1039,7 @@
     if (current) renderViewer(current);
   }
 
+  // Carga los drops desde la API.
   async function loadDrops() {
     try {
       ({ drops: state.drops } = await api('/api/drops'));
@@ -974,6 +1060,7 @@
     loadDrops();
   });
 
+  // Cuenta regresiva de cada drop; al llegar a cero deja de venderse.
   function tickCountdown() {
     let closed = false;
     $$('[data-ends]').forEach((el) => {
@@ -997,6 +1084,7 @@
     goTo('#drops');
     $('#drops-title').focus({ preventScroll: true });
   });
+  // Lleva a un drop en la sección Drops.
   function showDrop(code) {
     const i = state.drops.findIndex((d) => d.code === code);
     if (i < 0) return goTo('#drops');
@@ -1011,6 +1099,7 @@
     requestAnimationFrame(() => card.classList.add('is-found'));
     return null;
   }
+  // Desde la ficha, el enlace a un drop cierra la hoja en el celular.
   viewer.addEventListener('click', (e) => {
     const link = e.target.closest('[data-goto-drop]');
     if (!link) return;
@@ -1018,16 +1107,19 @@
     showDrop(link.dataset.gotoDrop);
   });
 
+  // Carrito.
   const cartEl = $('#cart');
   const cartList = $('#cart-list');
   const cartSubtotal = $('#cart-subtotal');
   const cartBtn = $('.bar__cart');
   let cartOpener = null;
 
+  // Aviso de piezas que salieron del carrito porque ya no existen.
   const removedNote = (n) => (n === 1
     ? 'Una pieza de tu carrito ya no está en el archivo: la quitamos.'
     : `${n} piezas de tu carrito ya no están en el archivo: las quitamos.`);
 
+  // Guarda el carrito que devolvió la API y actualiza el contador.
   function applyCart(cart) {
     if (cart.removed) notify(removedNote(cart.removed), { tag: 'retiradas' });
     state.owned = new Set(cart.items.flatMap((i) => (i.drop ? (i.closed ? [] : i.includes.map((x) => x.id)) : [i.id])));
@@ -1045,6 +1137,7 @@
     updateRegistry();
   }
 
+  // Bajo el subtotal: qué hace tu nivel al pagar.
   function paintCartPerk() {
     const el = $('#cart-perk');
     const pay = $('#cart-pay');
@@ -1072,6 +1165,7 @@
     el.hidden = false;
   }
 
+  // Pinta las líneas del carrito.
   function renderCart(cart) {
     cartList.innerHTML = cart.items.length
       ? cart.items.map((i) => {
@@ -1094,6 +1188,7 @@
     cartSubtotal.textContent = money(cart.subtotalCents);
   }
 
+  // Botones −, + y Quitar: el servidor fija las unidades.
   cartList.addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-step], [data-remove]');
     const li = btn?.closest('li[data-id]');
@@ -1122,6 +1217,7 @@
     }
   });
 
+  // Carga el carrito desde la API.
   async function loadCart() {
     try {
       const cart = await api('/api/cart');
@@ -1132,6 +1228,7 @@
     }
   }
 
+  // Quien cerró Wompi después de pagar vuelve aquí; si su pago se aprobó, se le lleva al recibo.
   async function resumePayment() {
     const last = PREVIEW ? null : progress.lastPayment();
     if (!last) return;
@@ -1143,6 +1240,7 @@
     }
   }
 
+  // Abre el panel del carrito.
   async function openCart() {
     cartOpener = openerFor(cartBtn);
     cartList.innerHTML = '<li class="cart__empty mono">&gt; abriendo tu carrito<span class="cursor" aria-hidden="true"></span></li>';
@@ -1154,6 +1252,7 @@
     if (cart) renderCart(cart);
     else cartList.innerHTML = '<li class="cart__empty mono">No pudimos abrir tu carrito. Intenta de nuevo.</li>';
   }
+  // Cierra el panel del carrito y devuelve el foco.
   function closeCart() {
     if (cartEl.hidden) return;
     cartEl.hidden = true;
@@ -1191,6 +1290,7 @@
   });
 
 
+  // Menú del celular.
   const menu = $('#menu');
   const menuBtn = $('.bar__menu');
   const setMenu = (open, restoreFocus = true) => {
@@ -1207,11 +1307,13 @@
   $('.menu__close').addEventListener('click', () => setMenu(false));
   menu.addEventListener('click', (e) => { if (e.target.closest('a')) setMenu(false, false); });
 
+  // Modo arcade: cambia la apariencia de toda la tienda.
   function setArcade(on) {
     document.documentElement.classList.toggle('is-arcade', on);
     return on;
   }
 
+  // Terminal de comandos (Ctrl/⌘ K o «:»).
   const termInput = $('#term-input');
   const termList = $('#term-list');
   const termOut = $('#term-out');
@@ -1219,6 +1321,7 @@
   let termMatches = [];
   let termIndex = 0;
 
+  // Busca una pieza por número de entrada o por nombre.
   const findPiece = (q) => {
     const needle = fold(q.trim());
     const pool = [...state.products, ...state.known.values()];
@@ -1231,7 +1334,9 @@
     ['encargos', 'Ir a encargos: pide una pieza que no está'], ['visita', 'Ir a Visítanos: la tienda en el mapa'],
     ['correo', 'Ir al correo: avisos de cada drop'], ['arcade', 'Ir al arcade: la moneda del día'],
   ];
+  // Dice si la credencial es de la curaduría.
   const termCurator = () => (progress.currentUser() ?? state.user)?.role === 'admin';
+  // Comandos de la terminal; los ejemplos salen de las zonas y piezas reales.
   const COMMANDS = [
     ...SECTIONS.map(([s, desc]) => ({ cmd: `ir ${s}`, desc, run: () => goTo(`#${s}`) })),
     {
@@ -1298,9 +1403,11 @@
       run: () => { termInput.value = ''; renderTerm(); return { keep: true, out: `${available().length} comandos · ↑ ↓ elegir · Tab completar · Enter ejecutar.` }; },
     },
   ];
+  // Los comandos de la curaduría solo se ven con una credencial de la curaduría.
   const available = () => COMMANDS.filter((c) => !c.admin || termCurator());
   const descOf = (c) => (typeof c.desc === 'function' ? c.desc() : c.desc);
 
+  // Comandos que coinciden con lo escrito.
   function matchCommands(value) {
     const v = fold(value.trim());
     if (!v) return available();
@@ -1311,6 +1418,7 @@
     });
   }
 
+  // Pinta las sugerencias de la terminal.
   function renderTerm() {
     termMatches = matchCommands(termInput.value);
     termIndex = Math.min(termIndex, Math.max(0, termMatches.length - 1));
@@ -1322,12 +1430,14 @@
     termList.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
   }
 
+  // Escribe una línea en la terminal.
   function termPrint(text, isError = false) {
     termOut.textContent = text ? `> ${text}` : '';
     if (isError) termOut.dataset.state = 'error';
     else delete termOut.dataset.state;
   }
 
+  // Ejecuta un comando escrito.
   function execute(value) {
     const raw = value.trim();
     const v = fold(raw);
@@ -1362,6 +1472,7 @@
     closeTerm(false);
   }
 
+  // Abre la terminal.
   function openTerm() {
     if (!term.hidden) return;
     termOpener = document.activeElement;
@@ -1375,6 +1486,7 @@
     renderTerm();
     termInput.focus();
   }
+  // Cierra la terminal.
   function closeTerm(restoreFocus = true) {
     if (term.hidden) return;
     term.hidden = true;
@@ -1421,8 +1533,10 @@
     }
   });
 
+  // Código Konami: ↑ ↑ ↓ ↓ ← → ← → B A.
   const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
   let konamiPos = 0;
+  // Revisa si se completó el código Konami.
   function konami() {
     setArcade(true);
     renderSecret();
@@ -1431,6 +1545,7 @@
     unlock('viejo-truco');
   }
 
+  // Arcade: Breakout, Snake y Pac-Man con una moneda al día; el XP usa los mismos números que el servidor.
   (() => {
     const canvas = $('#arcade-canvas');
     if (!canvas) return;
@@ -1454,14 +1569,17 @@
     const DIRS = { up: { x: 0, y: -1 }, down: { x: 0, y: 1 }, left: { x: -1, y: 0 }, right: { x: 1, y: 0 } };
     const rand = (n) => Math.floor(Math.random() * n);
     const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+    // Paleta de colores del juego según las zonas.
     function palette() {
       const colors = zoneList.map((z) => z.color).filter((c) => HEX_RE.test(c ?? ''));
       return colors.length ? colors : ['#3db8f5', '#ff5c9d', '#ffb238', '#a78bfa', '#4ade80'];
     }
+    // Pinta un rectángulo de píxeles.
     function px(x, y, w, h, color) {
       ctx.fillStyle = color;
       ctx.fillRect(Math.round(x), Math.round(y), w, h);
     }
+    // Pinta un sprite de pixel art, con giro o volteo.
     function sprite(rows, x, y, colors, { flip = false, turn = 0 } = {}) {
       const n = rows.length;
       const m = rows[0].length;
@@ -1481,6 +1599,7 @@
       }
     }
 
+    // Breakout: rompe los ladrillos con la bola.
     function breakout() {
       const COLS = 8;
       const ROWS = 5;
@@ -1590,6 +1709,7 @@
       'aaaaaa',
       '.aaaa.',
     ];
+    // Snake: come y crece sin chocar.
     function snake() {
       const C = 6;
       const COLS = W / C;
@@ -1697,6 +1817,7 @@
       ['..###..', '.#####.', '#######', '#f###f#', '#######', '#f#f#f#', '.#.#.#.'],
     ];
     const WALL = '#2e9bda';
+    // Pac-Man: come los puntos y esquiva a los fantasmas.
     function pacman() {
       const T = 6;
       const COLS = MAZE[0].length;
@@ -1963,6 +2084,7 @@
     const today = () => new Date(Date.now() + BOGOTA).toISOString().slice(0, 10);
     const isCurator = () => progress.currentUser()?.role === 'admin';
     const dailySpent = () => progress.currentUser()?.arcade?.day === today();
+    // Dice si ya se usó la moneda de hoy.
     function coinUsed() {
       const u = progress.currentUser();
       if (u) return u.role !== 'admin' && dailySpent();
@@ -1976,6 +2098,7 @@
       return `${pad(Math.floor(ms / 3600e3))}h ${pad(Math.floor((ms % 3600e3) / 60e3))}m`;
     }
 
+    // Dibuja el cuadro actual del juego.
     function draw() {
       ctx.clearRect(0, 0, W, H);
       game.draw(mode);
@@ -1983,6 +2106,7 @@
       screen.clearRect(0, 0, canvas.width, canvas.height);
       screen.drawImage(buffer, 0, 0, canvas.width, canvas.height);
     }
+    // Ajusta el tamaño de la pantalla del arcade.
     function fit() {
       const k = Math.max(2, Math.ceil(((canvas.clientWidth || W * 3) * (window.devicePixelRatio || 1)) / W));
       if (canvas.width === W * k) return;
@@ -1990,6 +2114,7 @@
       canvas.height = H * k;
     }
 
+    // Pinta el marcador.
     function paintHud() {
       const def = GAMES[gameId];
       $('#arcade-unit').textContent = def.unit;
@@ -1999,6 +2124,7 @@
       shownScore = game.score;
     }
 
+    // Pinta el mensaje de la pantalla: elegir juego, moneda o fin.
     function paintMsg() {
       const def = GAMES[gameId];
       msg.dataset.mode = mode;
@@ -2022,6 +2148,7 @@
     const holdPage = (e) => { if (!e.target.closest?.('[role="dialog"]')) e.preventDefault(); };
     let held = false;
     let pageH = 0;
+    // Bloquea el scroll de la página mientras se juega en el celular.
     function holdScroll(on) {
       if (on === held) return;
       held = on;
@@ -2043,6 +2170,7 @@
     });
     window.addEventListener('resize', () => { if (held) frameScreen(false); });
 
+    // Pinta la pantalla según el estado del arcade.
     function paint() {
       const def = GAMES[gameId];
       const busy = mode === 'ready' || mode === 'playing';
@@ -2073,6 +2201,7 @@
       paintMsg();
       paintHud();
     }
+    // Elige un juego.
     function choose(id) {
       if (!Object.hasOwn(GAMES, id) || mode === 'ready' || mode === 'playing') return;
       gameId = id;
@@ -2089,6 +2218,7 @@
       paint();
     }
 
+    // Empieza la partida.
     function play() {
       if (mode !== 'ready') return;
       mode = 'playing';
@@ -2096,6 +2226,7 @@
       paintMsg();
     }
 
+    // Bucle del juego: avanza y dibuja en cada cuadro de animación.
     function loop() {
       cancelAnimationFrame(raf);
       last = performance.now();
@@ -2118,6 +2249,7 @@
       raf = requestAnimationFrame(frame);
     }
 
+    // Prepara una partida nueva.
     function start() {
       game = GAMES[gameId].make();
       game.reset();
@@ -2131,6 +2263,7 @@
       canvas.focus({ preventScroll: true });
     }
 
+    // Termina la partida y guarda el puntaje y el XP.
     async function end(win) {
       mode = 'over';
       cleared = win;
@@ -2150,6 +2283,7 @@
       paint();
     }
 
+    // Gasta la moneda del día y empieza a jugar.
     async function insertCoin() {
       if (!known || mode === 'ready' || mode === 'playing' || coinUsed()) return;
       coinBtn.disabled = true;
@@ -2245,13 +2379,16 @@
       draw();
     }).observe(canvas);
   })();
+  // Buscador de la barra: piezas, drops, zonas y secciones, de lo que más coincide a lo que menos.
   const bar = $('.bar');
   const seek = $('#seek');
   const seekInput = $('#seek-input');
   const seekPanel = $('#seek-panel');
   const seekList = $('#seek-list');
   const seekOpenBtn = $('[data-seek-open]');
+  // Hasta 1279 px el buscador es un botón; al abrirlo, la barra entera se vuelve el buscador.
   const seekNarrow = window.matchMedia('(max-width: 1279px)');
+  // Cuántos resultados de cada tipo y en qué orden.
   const SEEK_LIMITS = { pieza: 6, drop: 3, zona: 3, seccion: 3 };
   const SEEK_RANK = { pieza: 4, drop: 3, zona: 2, seccion: 1 };
   const SEEK_GROUPS = { pieza: 'Piezas', drop: 'Drops', zona: 'Zonas', seccion: 'Ir a', encargo: '¿No está en el archivo?', reciente: 'Búsquedas recientes' };
@@ -2267,6 +2404,7 @@
   const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const startsWord = (v, t) => new RegExp(`(?:^|[^a-z0-9])${reEsc(t)}`).test(v);
   const hasWord = (v, t) => (t.length < 3 ? startsWord(v, t) : v.includes(t));
+  // Qué tan bien coincide la búsqueda con un texto, igual que en lib/search.js.
   function matchScore(value, words) {
     const v = seekClean(value);
     const q = words.join(' ');
@@ -2280,6 +2418,7 @@
     return 0;
   }
 
+  // Resalta lo que coincide con la búsqueda, sin importar tildes ni mayúsculas.
   function marked(text, words) {
     const chars = [...String(text ?? '')];
     let flat = '';
@@ -2306,6 +2445,7 @@
     return html;
   }
 
+  // Cuánto le queda a un drop, en corto.
   const closesIn = (iso) => {
     const min = Math.floor((Date.parse(iso) - Date.now()) / 60000);
     if (min <= 0) return 'cerrado';
@@ -2313,6 +2453,7 @@
     return min >= 60 ? `cierra en ${Math.floor(min / 60)} h ${min % 60} min` : `cierra en ${min} min`;
   };
 
+  // Secciones y páginas, con las palabras con que la gente las busca.
   const PLACES = [
     { label: () => copy('indice.title', 'Índice'), desc: () => `Las ${num(state.total)} piezas del archivo, por zona`, go: '#indice', keys: 'catalogo productos piezas archivo tienda todo' },
     { label: () => copy('drops.title', 'Drops'), desc: () => 'Bundles de piezas más baratos juntos', go: '#drops', keys: 'bundle combo kit promocion oferta descuento paquete' },
@@ -2330,6 +2471,7 @@
     { label: () => 'Curaduría', desc: () => 'El panel para editar la tienda', href: '/admin', keys: 'curaduria admin administrador panel editar', admin: true },
   ];
 
+  // Zonas, drops y secciones se buscan aquí mismo, sin esperar al servidor.
   function localResults(words) {
     const out = [];
     for (const z of zoneList) {
@@ -2353,6 +2495,7 @@
     return out;
   }
 
+  // Agrupa los resultados por tipo y ordena los grupos por su mejor puntaje.
   function groupResults(items) {
     const groups = new Map();
     for (const it of [...items].sort((a, b) => b.score - a.score)) {
@@ -2363,6 +2506,7 @@
     return [...groups].sort(([ta, a], [tb, b]) => b[0].score - a[0].score || SEEK_RANK[tb] - SEEK_RANK[ta]);
   }
 
+  // Últimas búsquedas guardadas en este navegador.
   function recentSearches() {
     try {
       const list = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]');
@@ -2371,6 +2515,7 @@
       return [];
     }
   }
+  // Guarda una búsqueda en el historial.
   function rememberSearch(q) {
     try {
       localStorage.setItem(RECENT_KEY, JSON.stringify([q, ...recentSearches().filter((s) => seekClean(s) !== seekClean(q))].slice(0, 5)));
@@ -2378,6 +2523,7 @@
     }
   }
 
+  // HTML de cada opción y lo que hace al elegirla.
   function seekOption(it, words, raw) {
     const opt = (html, run, extra = '') => ({ html, run, extra });
     switch (it.type) {
@@ -2463,6 +2609,7 @@
     }
   }
 
+  // Pinta el panel de resultados.
   function renderSeek() {
     const raw = seekInput.value.trim().slice(0, 60);
     const words = seekWords();
@@ -2507,6 +2654,7 @@
     paintSeekActive();
   }
 
+  // Marca la opción activa al moverse con el teclado.
   function paintSeekActive() {
     $$('.seek__opt', seekList).forEach((el) => el.setAttribute('aria-selected', String(Number(el.dataset.i) === seekActive)));
     const active = seekActive >= 0 ? $(`#seek-opt-${seekActive}`) : null;
@@ -2518,6 +2666,7 @@
     }
   }
 
+  // Lo de aquí sale al instante; las piezas, cuando responde el servidor.
   function querySeek() {
     const key = seekWords().join(' ');
     clearTimeout(seekTimer);
@@ -2538,6 +2687,7 @@
   }
 
   const seekIsOpen = () => !seekPanel.hidden;
+  // Abre el buscador.
   function openSeek() {
     if (!menu.hidden) setMenu(false, false);
     bar.classList.add('is-seeking');
@@ -2549,6 +2699,7 @@
     seekActive = -1;
     querySeek();
   }
+  // Cierra el buscador.
   function closeSeek({ restoreFocus = false } = {}) {
     if (!seekIsOpen() && !bar.classList.contains('is-seeking')) return;
     clearTimeout(seekTimer);
@@ -2562,6 +2713,7 @@
     if (hadFocus) seekInput.blur();
     if (restoreFocus && hadFocus && seekNarrow.matches) seekOpenBtn.focus();
   }
+  // Ejecuta la opción elegida.
   function pickSeek(i) {
     const o = seekOptions[i];
     if (!o) return;
@@ -2595,6 +2747,7 @@
       pickSeek(seekActive >= 0 ? seekActive : 0);
     }
   });
+  // El clic en una opción no le quita el foco al campo.
   seekPanel.addEventListener('mousedown', (e) => e.preventDefault());
   seekList.addEventListener('click', (e) => {
     const el = e.target.closest('.seek__opt');
@@ -2606,6 +2759,7 @@
     seekActive = Number(el.dataset.i);
     paintSeekActive();
   });
+  // Un clic fuera del buscador lo cierra.
   document.addEventListener('pointerdown', (e) => {
     if (seekIsOpen() && !seek.contains(e.target) && !seekOpenBtn.contains(e.target)) closeSeek();
   });
@@ -2614,6 +2768,7 @@
   });
   seekNarrow.addEventListener('change', () => closeSeek());
 
+  // Teclado global: código Konami y atajos de la terminal, el buscador y Esc.
   document.addEventListener('keydown', (e) => {
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     konamiPos = key === KONAMI[konamiPos] ? konamiPos + 1 : key === KONAMI[0] ? 1 : 0;
@@ -2648,6 +2803,7 @@
     }
   });
 
+  // Encargos: formulario para pedir una pieza que no está en el archivo.
   const huntForm = $('#hunt-form');
   const huntLog = $('#hunt-log');
   const huntStamp = $('#hunt-stamp');
@@ -2704,6 +2860,7 @@
     }
   });
 
+  // Correo: suscripción a los avisos de drops.
   const joinForm = $('#join-form');
   const joinMsg = $('#join-msg');
   joinForm.addEventListener('submit', async (e) => {
@@ -2747,6 +2904,7 @@
     }
   });
 
+  // Vuelta del enlace «darte de baja» de un correo de drops.
   const baja = new URLSearchParams(window.location.search).get('baja');
   if (baja) {
     joinMsg.removeAttribute('data-cms');
@@ -2757,6 +2915,7 @@
     window.history.replaceState(null, '', `${window.location.pathname}#correo`);
   }
 
+  // Cuenta: la barra muestra la credencial con su nivel y, si es admin, la curaduría.
   function renderAccount() {
     if (!state.user) return;
     const user = progress.currentUser() ?? state.user;
@@ -2777,6 +2936,7 @@
     link.title = `${level} · ${num(s.xp)}${s.next ? ` / ${num(s.next)}` : ''} XP`;
   }
 
+  // Nota bajo la escalera de niveles con el progreso de la credencial.
   function renderLadderNote() {
     const note = $('#ladder-note');
     const s = progress.stats();
@@ -2790,6 +2950,7 @@
     note.innerHTML = `Tu credencial: <b>${esc(progress.displayName(progress.currentUser() ?? state.user))}</b> · <span class="lv" data-lv="${s.level}">Lv ${pad(s.level)} · ${esc(progress.levelName(s.level))}</span> · ${num(s.xp)} XP. ${esc(progress.nextStep(s))} <a class="link" href="/cuenta">Ver credencial →</a>`;
   }
 
+  // Consulta la sesión y pinta la cuenta.
   async function loadAccount() {
     let user = null;
     try {
@@ -2815,11 +2976,13 @@
     renderAccount();
   });
 
+  // Visítanos: dirección, horario en vivo (hora de Bogotá) y plano.
   const DAYS = [
     ['lun', 'Lun', 'el lunes', 'Monday'], ['mar', 'Mar', 'el martes', 'Tuesday'], ['mie', 'Mié', 'el miércoles', 'Wednesday'],
     ['jue', 'Jue', 'el jueves', 'Thursday'], ['vie', 'Vie', 'el viernes', 'Friday'], ['sab', 'Sáb', 'el sábado', 'Saturday'],
     ['dom', 'Dom', 'el domingo', 'Sunday'],
   ];
+  // Datos por defecto de la tienda física mientras carga la curaduría.
   const VISIT = {
     address: 'Cra. 7 #23-65',
     city: 'Bogotá, Colombia',
@@ -2827,7 +2990,9 @@
     hours: { lun: '9:00-19:00', mar: '9:00-19:00', mie: '9:00-19:00', jue: '9:00-19:00', vie: '9:00-19:00', sab: '10:00-18:00', dom: '10:00-18:00', fes: '10:00-18:00' },
   };
 
+  // Festivos de Colombia (Ley Emiliani): fijos, corridos al lunes y los que dependen de la Pascua.
   const festivosCache = new Map();
+  // Calcula los festivos de un año.
   function festivosCO(year) {
     if (festivosCache.has(year)) return festivosCache.get(year);
     const utc = (m, d) => new Date(Date.UTC(year, m - 1, d));
@@ -2851,12 +3016,14 @@
     return set;
   }
   const addDays = (iso, n) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+  // Qué horario rige un día: el de festivos si lo es; si no, el de su día de la semana.
   function dayInfo(iso) {
     const date = new Date(`${iso}T12:00:00Z`);
     const idx = (date.getUTCDay() + 6) % 7;
     const festivo = festivosCO(date.getUTCFullYear()).has(iso);
     return { key: festivo ? 'fes' : DAYS[idx][0], idx, festivo };
   }
+  // El próximo festivo desde hoy, para mostrarlo junto al horario.
   function nextFestivo(iso) {
     for (let i = 0; i < 370; i += 1) {
       const d = addDays(iso, i);
@@ -2869,6 +3036,7 @@
 
   const visit = (key) => pick(`visita.${key}`) ?? VISIT[key];
   const clock = (min) => `${pad(Math.floor(min / 60) % 24)}:${pad(min % 60)}`;
+  // Convierte «11:00-20:00» en minutos desde la medianoche; «cerrado» da null.
   function shift(value) {
     const m = /^(\d{1,2}):(\d{2}) ?[-–] ?(\d{1,2}):(\d{2})$/.exec(String(value ?? '').trim());
     if (!m) return null;
@@ -2877,10 +3045,12 @@
     if (close <= open) close += 24 * 60;
     return { open, close, label: `${clock(open)} – ${clock(close)}` };
   }
+  // Lee las coordenadas del mapa.
   function coordsOf(value) {
     const m = /^(-?\d{1,2}(?:\.\d+)?), ?(-?\d{1,3}(?:\.\d+)?)$/.exec(String(value ?? '').trim());
     return m ? [Number(m[1]), Number(m[2])] : null;
   }
+  // Día, fecha y minuto actuales en Bogotá, se mire desde donde se mire.
   function bogotaNow() {
     const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
       timeZone: 'America/Bogota', weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
@@ -2892,6 +3062,7 @@
     };
   }
 
+  // Abierto o cerrado ahora, y hasta qué hora.
   function renderVisitStatus() {
     const hours = visit('hours');
     const { date, min } = bogotaNow();
@@ -2916,6 +3087,7 @@
     $$('[data-horario]').forEach((el) => { el.textContent = todayHours(); });
   }
 
+  // El horario de hoy en corto, como «9–19 h».
   function todayHours() {
     const s = shift(visit('hours')[dayInfo(bogotaNow().date).key]);
     if (!s) return 'Cerrado';
@@ -2923,6 +3095,7 @@
     return `${short(s.open)}–${short(s.close)} h`;
   }
 
+  // Pinta la sección Visítanos.
   function renderVisit() {
     const hours = visit('hours');
     const address = visit('address');
@@ -2992,6 +3165,7 @@
     }
   }
 
+  // Carga Leaflet solo al acercarse a la sección del mapa.
   function loadLeaflet() {
     if (window.L) return Promise.resolve(window.L);
     visitMap.loading ??= new Promise((resolve, reject) => {
@@ -3010,6 +3184,7 @@
     return visitMap.loading;
   }
 
+  // Monta el mapa con OpenStreetMap y el marcador de la tienda.
   async function mountMap() {
     if (visitMap.map || !coordsOf(visit('coords'))) return;
     let L;
@@ -3067,26 +3242,32 @@
     mountMap();
   }
 
+  // Contenido editable: textos, zonas y colores de la curaduría.
   function pick(path) {
     return path.split('.').reduce((obj, key) => (obj == null ? undefined : obj[key]), state.site);
   }
+  // Texto de la curaduría o, si aún no carga, el texto original.
   function copy(path, fallback) {
     const value = pick(path);
     return typeof value === 'string' && value ? value : fallback;
   }
+  // *palabra* se vuelve énfasis; el texto se escapa antes.
   function rich(value, echo) {
     return esc(value).replace(/\*([^*]+)\*/g, (_, w) => (echo ? `<em class="echo" data-text="${w}">${w}</em>` : `<em>${w}</em>`));
   }
+  // Atributos seguros de un enlace de la curaduría.
   function linkAttrs(url) {
     const raw = String(url ?? '').trim().replace(/^(?:\/)?([a-z0-9-]+)\.html(?=$|[?#])/i, (_, page) => (page === 'index' ? '/' : `/${page}`));
     const href = /^(?:https?:\/\/|mailto:|tel:|#|\/)/i.test(raw) ? raw : '#';
     return /^https?:/i.test(href) ? `href="${esc(href)}" target="_blank" rel="noopener"` : `href="${esc(href)}"`;
   }
+  // Redes con logo en el pie, reconocidas por la dirección del enlace.
   const NETWORKS = [
     ['instagram', /(?:^|\.)instagram\.com$/i],
     ['tiktok', /(?:^|\.)tiktok\.com$/i],
     ['whatsapp', /^(?:wa\.me|(?:[a-z]+\.)?whatsapp\.com)$/i],
   ];
+  // Red social de un enlace, si es una conocida.
   function networkOf(url) {
     try {
       const { hostname } = new URL(String(url ?? '').trim());
@@ -3095,12 +3276,14 @@
       return null;
     }
   }
+  // Enlace del pie con su logo si es una red.
   function footerLink(l) {
     const net = networkOf(l.url);
     if (!net) return `<a ${linkAttrs(l.url)}>${esc(l.label)}</a>`;
     return `<a class="social" data-net="${net}" ${linkAttrs(l.url)}><svg class="social__logo" aria-hidden="true"><use href="#s-${net}"/></svg>${esc(l.label)}</a>`;
   }
 
+  // Aplica todo el contenido de la curaduría a la página.
   function applySite(next) {
     if (!next || typeof next !== 'object') return;
     state.site = next;
@@ -3161,6 +3344,7 @@
     if (current) renderViewer(current);
   }
 
+  // Carga el contenido de la curaduría.
   async function loadSite() {
     try {
       const { site } = await api('/api/site');
@@ -3169,6 +3353,7 @@
     }
   }
 
+  // Vista previa: el panel manda el borrador por postMessage, solo desde este mismo sitio.
   function previewScroll(target) {
     if (target === 'cart') {
       openCart();
@@ -3194,6 +3379,7 @@
     }, true);
   }
 
+  // Saludo para quien abre la consola del navegador.
   console.log(
     '%c DZ %c Archivo de reliquias',
     'background:linear-gradient(100deg,#2E9BDA,#2B6CB4,#4A47A3);color:#fff;font:700 20px monospace;padding:4px 10px',
@@ -3207,6 +3393,7 @@
   setInterval(renderVisitStatus, 60 * 1000);
   if (PREVIEW) window.parent.postMessage({ type: 'dz:preview-ready' }, window.location.origin);
   const loads = [PREVIEW ? null : loadSite(), loadCatalog(), loadDrops()];
+  // Al llegar a una sección desde otra página, espera a que cargue el índice para no quedar corrida.
   const landing = !PREVIEW && /^#[\w-]+$/.test(window.location.hash) ? document.getElementById(window.location.hash.slice(1)) : null;
   if (landing) {
     let moved = false;

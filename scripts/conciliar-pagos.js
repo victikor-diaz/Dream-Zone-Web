@@ -1,3 +1,4 @@
+// Concilia a mano con Wompi los pedidos pendientes: npm run pago:conciliar [-- --aplicar] [referencia].
 import { getDb, closeDb } from '../lib/mongodb.js';
 import { COLLECTIONS } from '../lib/catalog.js';
 import { applyTransaction } from '../lib/orders.js';
@@ -5,6 +6,7 @@ import { wompiConfig, transactionFor } from '../lib/wompi.js';
 import { mailPaidOrder } from '../lib/order-mail.js';
 import { mailEnabled } from '../lib/mailer.js';
 
+// Los enlaces de los correos van a la tienda publicada.
 const BASE = (process.env.APP_URL || 'https://dreamzonesh.com').replace(/\/+$/, '');
 const REF_RE = /^DZ\d{6}-[A-Z2-9]{6}$/;
 const args = process.argv.slice(2);
@@ -14,6 +16,7 @@ const only = args.find((a) => REF_RE.test(a.toUpperCase()))?.toUpperCase() ?? nu
 const money = (cents) => `$${Math.round(cents / 100).toLocaleString('es-CO')}`;
 const when = (d) => d.toLocaleString('es-CO', { timeZone: 'America/Bogota', dateStyle: 'short', timeStyle: 'short' });
 
+// Pregunta a Wompi por cada pedido pendiente y, con --aplicar, guarda el resultado.
 async function main() {
   const cfg = wompiConfig();
   if (!cfg?.privateKey) throw new Error('faltan WOMPI_PUBLIC_KEY, WOMPI_INTEGRITY_SECRET o WOMPI_PRIVATE_KEY en .env');

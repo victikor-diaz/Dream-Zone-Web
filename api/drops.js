@@ -1,3 +1,4 @@
+// GET /api/drops: los drops activos, del que cierra antes al que cierra después.
 import { route, CACHE } from '../lib/http.js';
 import { getDb } from '../lib/mongodb.js';
 import { COLLECTIONS, toPublicDrop } from '../lib/catalog.js';

@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- Pago: resumen del pedido, datos de entrega y paso a Wompi. -->
 <html lang="es">
 <head>
   <meta charset="utf-8">
@@ -24,6 +25,7 @@
 
 <a class="skip" href="#panel">Saltar al formulario de pago</a>
 
+<!-- Barra superior. -->
 <header class="bar">
   <a class="bar__brand" href="/" aria-label="Dream Zone, volver al archivo">
     <img src="assets/img/dz-logo-dark-360.png" width="360" height="195" alt="">
@@ -34,6 +36,7 @@
 </header>
 
 <main class="acct pay" id="main">
+  <!-- Resumen del pedido. -->
   <section class="acct__intro pay__intro" aria-labelledby="pay-title">
     <p class="acct__kicker mono" id="pay-kicker">Carrito → pago</p>
     <h1 class="acct__title pay__title" id="pay-title">Último paso antes de que salgan del <em class="echo" data-text="archivo">archivo</em>.</h1>
@@ -50,6 +53,7 @@
     </div>
   </section>
 
+  <!-- Datos, entrega y pago. -->
   <section class="acct__panel pay__panel" id="panel" aria-label="Datos del pago">
     <form class="ficha pay__form" id="pay-form" novalidate hidden>
       <div class="ficha__head mono"><span>01 · Quién compra</span><span>ficha de pago</span></div>
@@ -110,6 +114,7 @@
             </select>
           </label>
         </div>
+        <!-- Transportadoras cotizadas en vivo con Envia.com. -->
         <div class="pay__carriers" id="pay-carriers" hidden>
           <p class="pay__carriers-head mono" id="pay-carriers-head">Transportadora</p>
           <div class="pay__carrier-list" id="pay-carrier-list" role="radiogroup" aria-labelledby="pay-carriers-head"></div>
@@ -143,6 +148,7 @@
       </p>
     </form>
 
+    <!-- Estado: carrito vacío, abriendo Wompi o resultado del pago. -->
     <div class="pay__state" id="pay-state" hidden></div>
   </section>
 </main>

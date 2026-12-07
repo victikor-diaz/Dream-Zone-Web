@@ -1,13 +1,17 @@
+// Fotos de las piezas guardadas en MongoDB: verlas es público; subirlas y borrarlas, solo admins.
 import { Binary, ObjectId } from 'mongodb';
 import { route, readJson, HttpError, CACHE, assertSameOrigin, queryString } from '../lib/http.js';
 import { getDb } from '../lib/mongodb.js';
 import { requireAdmin } from '../lib/auth.js';
 import { COLLECTIONS, mediaUrl } from '../lib/catalog.js';
 
+// 2,5 MB por foto: en base64 queda por debajo del límite de 4,5 MB de Vercel.
 const MAX_BYTES = 2.5 * 1024 * 1024;
+// Una foto subida que no se usa en 24 horas se borra en la siguiente subida.
 const ORPHAN_MS = 24 * 60 * 60 * 1000;
 const IMMUTABLE = 'public, max-age=31536000, s-maxage=31536000, immutable';
 
+// Detecta el tipo real de la imagen por sus primeros bytes, sin confiar en el navegador.
 function sniff(buf) {
   if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
   if (buf.length > 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
@@ -15,12 +19,14 @@ function sniff(buf) {
   return null;
 }
 
+// Lee y valida el id de la foto en la URL.
 function mediaId(req) {
   const id = queryString(req, 'id');
   if (!id || !/^[0-9a-f]{24}$/.test(id)) throw new HttpError(400, 'Identificador de imagen inválido.');
   return new ObjectId(id);
 }
 
+// GET devuelve la foto; POST la sube en base64; DELETE borra una subida.
 export default route({
   async GET(req, res) {
     const _id = mediaId(req);

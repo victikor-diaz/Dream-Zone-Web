@@ -1,3 +1,4 @@
+// Catálogo público: piezas por zona, búsqueda por texto y sugerencias del buscador.
 import { route, HttpError, CACHE, queryString } from '../lib/http.js';
 import { getDb } from '../lib/mongodb.js';
 import { int } from '../lib/validate.js';
@@ -7,6 +8,7 @@ import { textFilter, searchWords, productScore, vocabularyOf, correctWords } fro
 
 const SUGGEST_MAX = 6;
 
+// Sugerencias del buscador: hasta 6 piezas que mejor coinciden con el texto, las más relevantes primero.
 async function suggest(res, db, text, zones) {
   const products = db.collection(COLLECTIONS.products);
   const zoneName = new Map(zones.map((z) => [z.key, z.label]));
@@ -41,6 +43,7 @@ async function suggest(res, db, text, zones) {
   });
 }
 
+// GET /api/catalog: una página de piezas activas, filtrada por zona y por texto.
 export default route({
   async GET(req, res) {
     const db = await getDb();

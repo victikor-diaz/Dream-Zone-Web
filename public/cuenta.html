@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- Cuenta: entrar, registrarse, recuperar la contraseña y la credencial del jugador. -->
 <html lang="es">
 <head>
   <meta charset="utf-8">
@@ -24,6 +25,7 @@
 
 <a class="skip" href="#panel">Saltar al formulario</a>
 
+<!-- Barra superior. -->
 <header class="bar">
   <a class="bar__brand" href="/" aria-label="Dream Zone, volver al archivo">
     <img src="assets/img/dz-logo-dark-360.png" width="360" height="195" alt="">
@@ -62,6 +64,7 @@
       <span class="idcard__frame"></span>
     </div>
 
+    <!-- Logros de la credencial, solo con sesión. -->
     <section class="trophies" id="trophies" aria-labelledby="tr-title" hidden>
       <header class="trophies__head">
         <h2 class="acct__sub" id="tr-title">Logros</h2>
@@ -78,6 +81,7 @@
       <a class="tab" href="#registro" data-view-link="registro">Crear credencial</a>
     </nav>
 
+    <!-- Entrar. -->
     <form class="ficha ficha--acct" id="f-entrar" data-view="entrar" novalidate>
       <div class="ficha__head mono"><span>Inicio de sesión</span><span>ficha 01</span></div>
       <label class="ficha__field">
@@ -98,6 +102,7 @@
       <p class="ficha__alt mono"><a class="link" href="#recuperar">¿Olvidaste tu contraseña?</a><a class="link" href="#registro">Crear credencial →</a></p>
     </form>
 
+    <!-- Registro. -->
     <form class="ficha ficha--acct" id="f-registro" data-view="registro" novalidate hidden>
       <div class="ficha__head mono"><span>Nueva credencial</span><span>ficha 02</span></div>
       <label class="ficha__field">
@@ -124,6 +129,7 @@
       <p class="ficha__alt mono"><span class="muted">¿Ya tienes una?</span><a class="link" href="#entrar">Entrar →</a></p>
     </form>
 
+    <!-- Recuperar: llega un código de 6 dígitos al correo y luego se escribe la contraseña nueva. -->
     <form class="ficha ficha--acct" id="f-recuperar" data-view="recuperar" data-step="email" novalidate hidden>
       <div class="ficha__head mono"><span>Recuperar acceso</span><span>ficha 03</span></div>
       <label class="ficha__field">
@@ -155,6 +161,7 @@
       </p>
     </form>
 
+    <!-- Restablecer con los enlaces de recuperación de antes del código. -->
     <form class="ficha ficha--acct" id="f-restablecer" data-view="restablecer" novalidate hidden>
       <div class="ficha__head mono"><span>Contraseña nueva</span><span>ficha 04</span></div>
       <div class="ficha__field">
@@ -172,6 +179,7 @@
       <p class="ficha__alt mono"><a class="link" href="#recuperar">Pedir un código</a></p>
     </form>
 
+    <!-- Activar una invitación de la curaduría. -->
     <form class="ficha ficha--acct" id="f-activar" data-view="activar" novalidate hidden>
       <div class="ficha__head mono"><span>Activar credencial</span><span>ficha 06</span></div>
       <label class="ficha__field">
@@ -194,6 +202,7 @@
       <p class="ficha__alt mono"><a class="link" href="#recuperar">¿El enlace venció? Recupera el acceso con un código</a></p>
     </form>
 
+    <!-- Perfil. -->
     <div class="profile" id="v-perfil" data-view="perfil" hidden>
       <dl class="profile__specs mono">
         <div><dt>Nombre</dt><dd id="p-name">—</dd></div>
@@ -209,6 +218,7 @@
       </div>
       <p class="form-msg mono" id="profile-msg" role="status" aria-live="polite"></p>
 
+      <!-- Mis pedidos: lo pagado y en qué va la entrega. -->
       <section class="mine" id="pedidos" aria-labelledby="mine-title">
         <div class="mine__head">
           <h2 class="acct__sub" id="mine-title">Mis pedidos</h2>
@@ -220,6 +230,7 @@
         <p class="mono muted mine__empty" id="mine-status">&gt; cargando tus pedidos<span class="cursor" aria-hidden="true"></span></p>
       </section>
 
+      <!-- Editar credencial: la tarjeta muestra los cambios mientras escribes. -->
       <form class="ficha ficha--acct" id="f-perfil" novalidate>
         <div class="ficha__head mono"><span>Editar credencial</span><span>ficha 07</span></div>
         <label class="ficha__field">
@@ -242,6 +253,7 @@
         </div>
       </form>
 
+      <!-- Cambiar contraseña: con la actual o con un código que llega al correo. -->
       <form class="ficha ficha--acct" id="f-password" data-mode="current" novalidate>
         <div class="ficha__head mono"><span>Cambiar contraseña</span><span>ficha 05</span></div>
         <div class="ficha__field" data-pw-mode="current">
@@ -274,6 +286,7 @@
         </p>
       </form>
 
+      <!-- Borrar la credencial: contraseña, código del correo y escribir BORRAR. -->
       <form class="ficha ficha--acct ficha--danger" id="f-borrar" data-stage="closed" novalidate>
         <div class="ficha__head mono"><span>Borrar credencial</span><span>ficha 08</span></div>
         <p class="ficha__note mono">Se borran tu credencial, tus logros, tu XP y tu nivel, y se cierra tu sesión en todos lados. No se puede deshacer. Tus pedidos se guardan, ya sin tu cuenta, porque la ley contable lo pide.</p>

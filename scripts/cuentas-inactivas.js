@@ -1,3 +1,4 @@
+// Credenciales sin uso en 2 años: npm run cuentas:inactivas las lista, -- avisar manda el aviso y -- borrar elimina las que no volvieron.
 import { getDb, closeDb } from '../lib/mongodb.js';
 import { COLLECTIONS } from '../lib/catalog.js';
 import { deleteAccount } from '../lib/auth.js';
@@ -7,6 +8,7 @@ import { INACTIVE_NOTICE_DAYS, inactiveSince } from '../lib/privacy.js';
 const DAY = 24 * 60 * 60 * 1000;
 const step = process.argv[2] ?? '';
 
+// Lista, avisa o borra las cuentas de clientes sin uso en 2 años, según el paso pedido.
 async function main() {
   if (!['', 'avisar', 'borrar'].includes(step)) {
     console.error('> uso: npm run cuentas:inactivas [-- avisar | borrar]');

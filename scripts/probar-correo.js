@@ -1,8 +1,10 @@
+// Prueba el SMTP sin tocar la tienda: npm run correo:probar -- tu@correo.com.
 import { mailEnabled, sendMail } from '../lib/mailer.js';
 
 const to = (process.argv[2] ?? '').trim();
 const NEEDED = ['SMTP_HOST', 'SMTP_USER', 'SMTP_PASS'];
 
+// Explica en palabras simples por qué falló el envío.
 function explain(err) {
   const text = `${err.code ?? ''} ${err.responseCode ?? ''} ${err.response ?? err.message}`;
   if (err.code === 'EAUTH' || /\b535\b|534|Username and Password not accepted|Application-specific password/i.test(text)) {
@@ -16,6 +18,7 @@ function explain(err) {
   return 'Revisa los datos SMTP en el .env.';
 }
 
+// Inicia sesión en el servidor de correo y manda un mensaje de prueba.
 async function main() {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(to)) {
     console.error('> uso: npm run correo:probar -- tu@correo.com');

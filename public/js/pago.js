@@ -1,11 +1,14 @@
+// Página de pago: resumen del carrito, datos de entrega, paso a Wompi y resultado al volver.
 (() => {
   'use strict';
 
   const $ = (sel, ctx = document) => ctx.querySelector(sel);
   const pad = (n, len = 2) => String(n).padStart(len, '0');
+  // Escapa texto para meterlo en HTML.
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => (
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
   ));
+  // Dinero en pesos con el formato de Colombia.
   const money = (cents) => {
     const whole = cents % 100 === 0;
     return `$${(cents / 100).toLocaleString('es-CO', { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: 2 })}`;
@@ -16,8 +19,10 @@
   const KEY = params.get('k');
   const TX = params.get('id');
   const STORE = 'dz.pago';
+  // Cada cuánto se consulta el estado del pago mientras sigue pendiente.
   const POLL_MS = 3000;
   const POLL_MAX = 40;
+  // Nombre visible de cada medio de pago de Wompi.
   const METHODS = {
     CARD: 'tarjeta', NEQUI: 'Nequi', PSE: 'PSE', DAVIPLATA: 'Daviplata', BANCOLOMBIA_TRANSFER: 'botón Bancolombia',
     BANCOLOMBIA_QR: 'QR Bancolombia', BANCOLOMBIA_BNPL: 'Compra y paga después Bancolombia', SU_PLUS: 'SU+ Pay', SIMULADO: 'un pago simulado',
@@ -34,6 +39,7 @@
   let quoteRequest = 0;
   let busy = false;
 
+  // Llama a la API; si no hay internet o el servidor falla, lanza un mensaje claro.
   async function api(path, { method = 'GET', body } = {}) {
     const res = await fetch(path, {
       method,
@@ -50,6 +56,7 @@
     return data;
   }
 
+  // Datos del comprador recordados en este navegador.
   const saved = () => {
     try {
       return JSON.parse(localStorage.getItem(STORE) ?? 'null') ?? {};
@@ -57,6 +64,7 @@
       return {};
     }
   };
+  // Recuerda los datos del comprador para la próxima compra.
   function remember(data) {
     try {
       if (data) localStorage.setItem(STORE, JSON.stringify(data));
@@ -65,8 +73,10 @@
     }
   }
 
+  // Etiqueta del nivel de la credencial.
   const levelTag = (level) => `<span class="lv" data-lv="${level}">Lv ${pad(level)} · ${esc(progress.levelName(level))}</span>`;
 
+  // Fila del envío en el resumen.
   function shippingRow(src) {
     if (src.delivery?.method === 'tienda' || src.shipping?.method === 'tienda') return ['Entrega', 'Recoges en la tienda · gratis'];
     const ship = src.shipping ?? { cents: src.shippingCents, free: src.freeShipping, known: true };
@@ -80,6 +90,7 @@
     return [label, money(ship.cents)];
   }
 
+  // Pinta el resumen: piezas, descuentos, envío y total.
   function renderReceipt(src, { count } = {}) {
     const units = src.lines.reduce((n, l) => n + l.qty, 0);
     $('#receipt-count').textContent = count ?? `${pad(units)} ${units === 1 ? 'pieza' : 'piezas'}`;
@@ -108,6 +119,7 @@
     $('#receipt-totals').innerHTML = rows.map(([dt, dd], i) => `<div${i === rows.length - 1 ? ' class="receipt__total"' : ''}><dt>${dt}</dt><dd>${dd}</dd></div>`).join('');
   }
 
+  // Lo que el nivel hace, o haría, por este pedido.
   function renderPerk(q) {
     const el = $('#receipt-perk');
     if (!q.lines.length) {
@@ -129,6 +141,7 @@
     el.hidden = !parts.length;
   }
 
+  // Lo que define el precio del envío: forma de entrega, departamento, ciudad y transportadora.
   const deliveryParams = () => {
     const p = new URLSearchParams({ method: F.method.value });
     if (F.method.value === 'envio' && F.region.value) {
@@ -141,6 +154,7 @@
   };
   let quotedFor = '';
 
+  // Transportadoras que cotizaron, con la elegida marcada.
   function renderCarriers(ship) {
     const options = ship?.method === 'envio' ? ship.options ?? [] : [];
     $('#pay-carriers').hidden = !options.length;
@@ -179,8 +193,10 @@
     $('#pay-times').hidden = options.length > 0;
   }
 
+  // Municipios del departamento elegido, de la lista oficial del DANE.
   let cities = null;
   const fold = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+  // Llena la lista de municipios del departamento elegido.
   function fillCities() {
     const region = F.region.value;
     const list = cities?.[region] ?? [];
@@ -208,6 +224,7 @@
     loadQuote().catch((err) => say(err.message, 'error'));
   });
 
+  // Pide la cotización al servidor y pinta el resumen.
   async function loadQuote() {
     const request = ++quoteRequest;
     const params = deliveryParams();
@@ -239,6 +256,7 @@
     return data;
   }
 
+  // Habilita el botón de pagar solo si el carrito se puede pagar.
   function paintButton() {
     if (busy) return;
     const blocked = !quote?.lines.length || quote.problems.length;
@@ -249,6 +267,7 @@
     else if (msg.dataset.state === 'error' && msg.dataset.from === 'quote') say('');
   }
 
+  // Muestra un mensaje en el panel.
   function say(text, kind = '', from = 'quote') {
     msg.textContent = text;
     if (kind) msg.dataset.state = kind;
@@ -256,6 +275,7 @@
     msg.dataset.from = from;
   }
 
+  // Muestra la dirección si es envío a domicilio, o los datos de la tienda si se recoge allá.
   function showDelivery() {
     const envio = F.method.value === 'envio';
     $('#pay-address').hidden = !envio;
@@ -263,7 +283,9 @@
     ['region', 'city', 'address'].forEach((name) => { F[name].required = envio; });
   }
 
+  // Celular sin espacios ni +57; la validación es la misma del servidor.
   const cleanPhone = (v) => v.replace(/[\s().-]/g, '').replace(/^\+?57(?=3\d{9}$)/, '');
+  // Regla de cada campo: true si está bien, o el mensaje de error.
   const RULES = {
     name: (v) => v.trim().length >= 3 || 'Escribe tu nombre completo.',
     email: (v) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim()) || 'Revisa tu correo: ahí llega la confirmación.',
@@ -273,6 +295,7 @@
     city: (v) => F.method.value !== 'envio' || v.trim().length >= 2 || 'Elige tu municipio.',
     address: (v) => F.method.value !== 'envio' || v.trim().length >= 5 || 'Escribe la dirección de entrega.',
   };
+  // Valida el formulario y marca los campos con error.
   function validate() {
     let first = null;
     Object.entries(RULES).forEach(([name, rule]) => {
@@ -290,6 +313,7 @@
     return true;
   }
 
+  // Lee los datos del formulario.
   function readForm() {
     return {
       customer: {
@@ -311,6 +335,7 @@
     };
   }
 
+  // Llena el formulario con los datos de la credencial y los recordados.
   function prefill() {
     const data = saved();
     const set = (name, value) => { if (value && !F[name].value) F[name].value = value; };
@@ -326,6 +351,7 @@
     set('details', data.details);
   }
 
+  // Antes de pagar revisa el último pedido abierto en Wompi; si ya se aprobó, lleva a su recibo.
   async function resumeLast() {
     const last = progress.lastPayment();
     if (!last) return false;
@@ -350,12 +376,14 @@
     return false;
   }
 
+  // Cambia el contenido del panel de estado.
   function showState(html) {
     form.hidden = true;
     stateEl.hidden = false;
     stateEl.innerHTML = html;
   }
 
+  // Muestra el formulario de pago con la cotización del carrito.
   async function startCheckout() {
     try {
       const data = await loadQuote();
@@ -462,6 +490,7 @@
     }
   });
 
+  // Textos de cada resultado del pago.
   const RESULT = {
     approved: { kicker: 'Pago aprobado', title: '¡Es <em class="echo" data-text="tuyo">tuyo</em>!', stamp: 'Pagado' },
     pending: { kicker: 'Confirmando con Wompi', title: 'Tu pago está en <em class="echo" data-text="camino">camino</em>.', stamp: 'En proceso' },
@@ -471,6 +500,7 @@
     error: { kicker: 'Hubo un problema', title: 'Algo salió <em class="echo" data-text="mal">mal</em>.', stamp: 'Error' },
   };
 
+  // Cómo llega el pedido: dirección de envío o recogida en la tienda.
   function deliveryText(o) {
     if (o.delivery.method === 'tienda') return `Lo recoges en la tienda${quote?.pickup ? ` (${esc(quote.pickup.address)})` : ''}: te avisamos por correo cuando esté listo para recoger.`;
     const place = `${o.delivery.city}, ${o.delivery.region}`.replace(/\.$/, '');
@@ -479,6 +509,7 @@
     return `Lo enviamos a ${esc(o.delivery.address)}${o.delivery.details ? `, ${esc(o.delivery.details)}` : ''} · ${esc(place)}.${how}`;
   }
 
+  // Ya despachado: transportadora y guía, o listo para recoger.
   function shipmentText(o) {
     const s = o.shipment;
     if (!s) return '';
@@ -487,6 +518,7 @@
     return `<p class="pay__state-text">Salió el ${esc(day)} con <b>${esc(s.carrierName)}</b> · guía <b class="mono">${esc(s.tracking)}</b>${s.url ? ` · <a class="link" href="${esc(s.url)}" target="_blank" rel="noopener">rastrear ↗</a>` : ''}</p>`;
   }
 
+  // Anuncia el XP de la compra una sola vez, solo si el pago es reciente.
   async function celebrate(o) {
     if (!TX && !(Date.now() - Date.parse(o.paidAt) < 15 * 60e3)) return;
     const flag = `dz.pago.xp.${o.reference}`;
@@ -503,6 +535,7 @@
     }
   }
 
+  // Pinta el recibo según el estado del pedido.
   function renderResult(o, view = o.status) {
     const r = RESULT[view] ?? RESULT.error;
     document.title = `${r.kicker} · ${o.reference} — Dream Zone`;
@@ -554,6 +587,7 @@
       <div class="profile__actions">${actions.join('')}</div>`);
   }
 
+  // Al volver de Wompi consulta el estado del pedido hasta que se resuelva.
   async function followOrder() {
     let tries = 0;
     let first = true;
@@ -587,6 +621,7 @@
     await check();
   }
 
+  // Arranque: si viene de Wompi muestra el recibo; si no, el formulario de pago.
   (async () => {
     try {
       ({ user } = await api('/api/auth/me'));

@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- Curaduría: Piezas, Página, Drops, Pedidos, Buzón y Equipo; solo para admins. -->
 <html lang="es">
 <head>
   <meta charset="utf-8">
@@ -23,6 +24,7 @@
 </head>
 <body class="cur-page">
 
+<!-- Sprite: copia de las ilustraciones de index.html. -->
 <svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false">
   <defs>
     <linearGradient id="g-dz" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="120" y2="120">
@@ -126,6 +128,7 @@
 
 <a class="skip" href="#editor">Saltar al editor</a>
 
+<!-- Barra superior. -->
 <header class="bar">
   <a class="bar__brand" href="/" aria-label="Dream Zone, ir a la tienda">
     <img src="assets/img/dz-logo-dark-360.png" width="360" height="195" alt="">
@@ -139,6 +142,7 @@
   <button class="bar__cart" type="button" id="logout">Salir</button>
 </header>
 
+<!-- Módulos de la curaduría. -->
 <nav class="adm-nav" id="adm-nav" aria-label="Módulos de la curaduría" hidden>
   <a href="#piezas" data-tab="piezas"><span class="mono">01</span>Piezas</a>
   <a href="#pagina" data-tab="pagina"><span class="mono">02</span>Página</a>
@@ -148,6 +152,7 @@
   <a href="#equipo" data-tab="equipo"><span class="mono">06</span>Equipo</a>
 </nav>
 
+<!-- Pantalla para quien no tiene permiso. -->
 <section class="gate" id="gate" hidden aria-labelledby="gate-title">
   <p class="px gate__code">acceso 403 · zona restringida</p>
   <h1 class="gate__title" id="gate-title">Esta sala es solo para la <em class="echo" data-text="curaduría">curaduría</em>.</h1>
@@ -158,6 +163,7 @@
 
 <div class="cur adm-view" id="cur" data-view="piezas" hidden>
 
+  <!-- Índice de piezas. -->
   <aside class="cur__side" aria-labelledby="side-title">
     <header class="cur__head">
       <h1 class="cur__title" id="side-title">Piezas<sup class="mono" id="cur-total">—</sup></h1>
@@ -178,6 +184,7 @@
     <p class="list-status mono muted" id="cur-status" role="status">&gt; cargando piezas<span class="cursor" aria-hidden="true"></span></p>
   </aside>
 
+  <!-- Editor de piezas. -->
   <section class="cur__main" id="editor" aria-label="Editor de la pieza">
     <div class="cur__empty" id="cur-empty">
       <p class="mono muted">Ninguna pieza abierta</p>
@@ -276,6 +283,7 @@
           </div>
         </div>
 
+        <!-- Vista previa en vivo. -->
         <aside class="pv" aria-label="Vista previa">
           <p class="pv__kicker mono">Vista previa · visor</p>
           <div class="pv__card" id="pv-card">
@@ -302,6 +310,7 @@
   </section>
 </div>
 
+<!-- Página: textos, zonas y colores. -->
 <section class="pg adm-view" id="v-pagina" data-view="pagina" hidden aria-labelledby="pg-title">
   <header class="ed__bar pg__bar">
     <div class="ed__id">
@@ -334,8 +343,10 @@
   </div>
 </section>
 
+<!-- Drops: lo arma admin-modules.js. -->
 <div class="cur adm-view adm-col" id="v-drops" data-view="drops" hidden></div>
 
+<!-- Pedidos. -->
 <section class="adm-page adm-view" id="v-pedidos" data-view="pedidos" hidden aria-labelledby="pd-title">
   <header class="adm-page__head">
     <div>
@@ -347,6 +358,7 @@
       <button class="btn btn--ghost" type="button" id="pd-refresh">Actualizar</button>
     </div>
   </header>
+  <!-- Compra en la sala: sumar XP a una credencial. -->
   <section class="sala-xp" id="sala-xp" hidden aria-label="Compra en la sala física">
     <form class="ficha sala-xp__form" id="sala-form" novalidate>
       <div class="ficha__head mono"><span>Compra en la sala · sumar XP</span><span>ficha S</span></div>
@@ -364,6 +376,7 @@
         <span class="mono">Nota · opcional</span>
         <input name="note" type="text" maxlength="120" placeholder="factura nº 123" autocomplete="off">
       </label>
+      <!-- Confirmación: nada se suma hasta revisar a quién, cuánto compró y cuánto XP le llega. -->
       <div class="sala-xp__confirm" id="sala-confirm" role="alertdialog" aria-labelledby="sala-confirm-title" aria-describedby="sala-confirm-text" tabindex="-1" hidden>
         <p class="sala-xp__confirm-title mono" id="sala-confirm-title">¿Todo bien? Revisa antes de sumar</p>
         <p class="sala-xp__confirm-text" id="sala-confirm-text"></p>
@@ -412,6 +425,7 @@
   <nav class="pager mono pd-pager" id="pd-pager" aria-label="Páginas de pedidos" hidden></nav>
 </section>
 
+<!-- Buzón: encargos y suscriptores. -->
 <section class="adm-page adm-view" id="v-buzon" data-view="buzon" hidden aria-labelledby="bz-title">
   <header class="adm-page__head">
     <div>
@@ -435,6 +449,7 @@
   <p class="list-status mono muted" id="bz-status" role="status"></p>
 </section>
 
+<!-- Equipo. -->
 <section class="adm-page adm-view" id="v-equipo" data-view="equipo" hidden aria-labelledby="tm-title">
   <header class="adm-page__head">
     <div>

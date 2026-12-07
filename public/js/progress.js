@@ -1,3 +1,4 @@
+// Logros, registro de vistas y niveles de la credencial; lo usan la tienda y la página de cuenta.
 window.DZProgress = (() => {
   'use strict';
 
@@ -16,14 +17,17 @@ window.DZProgress = (() => {
     { id: 'viejo-truco', name: 'Viejo truco', desc: '↑ ↑ ↓ ↓ ← → ← → B A', xp: 70, rarity: 5, secret: true, hint: 'Arriba, arriba… el truco de siempre también funciona aquí.' },
   ];
   const BY_ID = new Map(ACHIEVEMENTS.map((a) => [a.id, a]));
+  // Entre todos los logros suman justo el XP de Adepto.
   const ACHIEVEMENTS_XP = ACHIEVEMENTS.reduce((sum, a) => sum + a.xp, 0);
   const LEVEL_XP = [0, ACHIEVEMENTS_XP, 2000, 5000];
+  // Nombres y beneficios de cada nivel; la curaduría los puede cambiar.
   const LEVELS = [
     { name: 'Novato', perk: 'Tu credencial y acceso a la comunidad.' },
     { name: 'Adepto', perk: '5% en todos los productos.' },
     { name: 'Leyenda', perk: 'Lo de Adepto y 10% en todos los drops.' },
     { name: '*Mítico*', perk: 'Lo de Leyenda y envío gratis desde $50.000.' },
   ];
+  // Descuentos de cada nivel al pagar; los mismos números que en lib/achievements.js.
   const LEVEL_PERKS = [
     { productPct: 0, dropPct: 0, freeShippingFrom: null },
     { productPct: 5, dropPct: 0, freeShippingFrom: null },
@@ -36,6 +40,7 @@ window.DZProgress = (() => {
   const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
   const INDEX_SIZE = 48;
 
+  // Colores del avatar y desde qué nivel o logro se pueden usar.
   const AVATAR_COLORS = [
     { id: 'nivel', label: 'Tu nivel' },
     { id: 'cian', label: 'Cian', hex: '#3DB8F5' },
@@ -54,18 +59,22 @@ window.DZProgress = (() => {
     { id: 'pixel', label: 'DZ pixelado', logro: 'viejo-truco' },
   ];
   const COLOR_BY_ID = new Map(AVATAR_COLORS.map((c) => [c.id, c]));
+  // Estilo especial de cada nivel.
   const LEVEL_SPECIAL = [null, null, 'adepto', 'leyenda', 'mitico'];
   const SPECIAL_CLASS = { adepto: 'is-adepto', leyenda: 'is-leyenda', mitico: 'is-flow', holo: 'is-holo', pixel: 'is-pixel' };
   const levelSpecial = (level) => LEVEL_SPECIAL[Math.min(Math.max(level, 1), 4)] ?? null;
 
+  // Trofeo en pixel art de 16 × 16.
   const TROPHY = '<svg class="trophy-px" viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crispEdges">'
     + '<path d="M4 2h8v6H4zM5 8h6v1H5zM6 9h4v1H6zM7 10h2v2H7zM5 12h6v1H5zM4 13h8v1H4zM1 3h3v1H1zM1 4h1v2H1zM2 6h2v1H2zM12 3h3v1h-3zM14 4h1v2h-1zM12 6h2v1h-2z"/>'
     + '<path class="trophy-px__shine" d="M6 3h1v3H6z"/></svg>';
 
+  // Moneda del arcade en pixel art de 16 × 16.
   const COIN = '<svg class="coin-px" viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crispEdges">'
     + '<path d="M5 1h6v1h2v1h1v2h1v6h-1v2h-1v1h-2v1H5v-1H3v-1H2v-2H1V5h1V3h1V2h2z"/>'
     + '<path class="coin-px__mark" d="M7 4h2v8H7z"/><path class="coin-px__shine" d="M4 5h1v4H4z"/></svg>';
 
+  // Escapa texto para meterlo en HTML.
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => (
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
   ));
@@ -75,6 +84,7 @@ window.DZProgress = (() => {
 
   let preview = false;
   let user = null;
+  // Logros desbloqueados: los de la cuenta con sesión, o los de este navegador sin ella.
   let unlocked = readLocal();
   let seen = readSeenLocal();
   let index = null;
@@ -84,6 +94,7 @@ window.DZProgress = (() => {
   let saving = Promise.resolve();
   const listeners = new Set();
 
+  // Avisa a quien escuche que cambió el progreso.
   function emit(info = {}) {
     listeners.forEach((fn) => {
       try {
@@ -94,6 +105,7 @@ window.DZProgress = (() => {
     });
   }
 
+  // Logros y vistas sin sesión: se guardan en este navegador.
   function readLocal() {
     try {
       const raw = JSON.parse(localStorage.getItem(KEY) ?? '{}');
@@ -129,6 +141,7 @@ window.DZProgress = (() => {
     }
   }
 
+  // Logros del registro de vistas, igual que en lib/achievements.js.
   function seenRules(count, total) {
     const ids = [];
     if (count >= 1) ids.push('primer-vistazo');
@@ -137,12 +150,14 @@ window.DZProgress = (() => {
     return ids;
   }
 
+  // Nivel que corresponde a un XP.
   function levelFor(xp) {
     let level = 1;
     while (level < LEVEL_XP.length && xp >= LEVEL_XP[level]) level += 1;
     return level;
   }
 
+  // Progreso visible: con sesión, el de la cuenta; sin sesión, el de este navegador.
   function stats() {
     const achXp = [...unlocked.keys()].reduce((sum, id) => sum + BY_ID.get(id).xp, 0);
     const xp = Number.isInteger(user?.xp) ? user.xp : achXp;
@@ -165,8 +180,10 @@ window.DZProgress = (() => {
 
   const levelName = (n) => plain(LEVELS[n - 1].name);
 
+  // Cómo se presenta una cuenta: su apodo o, si no tiene, su nombre.
   const displayName = (u) => (u?.nickname || u?.name || '').trim();
 
+  // Pinta el avatar: color, nivel, inicial y barrita de XP.
   function paintAvatar(el, { name = '', color = 'nivel', level = 1, ratio = null, preview = false } = {}) {
     let c = COLOR_BY_ID.get(color) ?? COLOR_BY_ID.get('nivel');
     if (!preview && level < (c.level ?? 1)) c = COLOR_BY_ID.get('nivel');
@@ -184,12 +201,14 @@ window.DZProgress = (() => {
     }
   }
 
+  // Qué desbloquea un color del avatar, o null si ya se puede usar.
   function colorLock(c, level = stats().level) {
     if (c.logro && !unlocked.has(c.logro)) return 'logro secreto';
     if (level < (c.level ?? 1)) return `solo ${levelName(c.level)}`;
     return null;
   }
 
+  // Una frase con lo que falta para el siguiente nivel.
   function nextStep(s = stats()) {
     if (!s.next) return `Nivel máximo: eres ${levelName(s.level)}.`;
     if (s.level === 1) {
@@ -199,6 +218,7 @@ window.DZProgress = (() => {
     return `${levelName(s.level + 1)} pide ${num(s.next)} XP (te faltan ${num(s.next - s.xp)}): suman la moneda diaria del arcade (hasta 50 XP por partida) y tus compras (5 XP por cada $1.000).`;
   }
 
+  // Envía datos a la API de la cuenta.
   async function post(path, body) {
     const res = await fetch(path, {
       method: 'POST',
@@ -211,12 +231,14 @@ window.DZProgress = (() => {
     return data;
   }
 
+  // Toma la credencial que devolvió el servidor sin perder vistas que van en camino.
   function adopt(next) {
     user = next;
     unlocked = new Map(Object.entries(next.achievements ?? {}));
     seen = new Set([...(next.seen ?? []), ...seen]);
   }
 
+  // Manda logros a la cuenta de a uno; si falla, quedan en el navegador y se reintentan en la próxima visita.
   function claim(ids) {
     saving = saving.then(async () => {
       const owner = user;
@@ -239,6 +261,7 @@ window.DZProgress = (() => {
     return saving;
   }
 
+  // Suma piezas al registro de vistas de la credencial, de a 48.
   function sendSeen(ids) {
     const batches = [];
     for (let i = 0; i < ids.length; i += INDEX_SIZE) batches.push(ids.slice(i, i + INDEX_SIZE));
@@ -267,6 +290,7 @@ window.DZProgress = (() => {
     return saving;
   }
 
+  // Revisa los logros de vistas con lo registrado y el índice actual.
   function checkSeen() {
     if (!index || !known || preview) return;
     const count = index.filter((id) => seen.has(id)).length;
@@ -276,6 +300,7 @@ window.DZProgress = (() => {
     else earned.forEach((id) => unlock(id));
   }
 
+  // Recibe la credencial con sesión y le pasa lo ganado o visto sin sesión en este navegador.
   async function setUser(next) {
     user = next ?? null;
     known = true;
@@ -316,6 +341,7 @@ window.DZProgress = (() => {
     }
   }
 
+  // Registra una pieza como vista; devuelve false si ya lo estaba.
   function markSeen(id) {
     if (preview || !SLUG_RE.test(id) || seen.has(id)) return false;
     seen.add(id);
@@ -329,11 +355,13 @@ window.DZProgress = (() => {
     return true;
   }
 
+  // Piezas del índice con las que se cuentan los logros de vistas.
   function setIndex(ids) {
     index = [...ids];
     checkSeen();
   }
 
+  // Desbloquea un logro si aún no lo tiene y lo anuncia.
   async function unlock(id) {
     if (preview || !BY_ID.has(id)) return false;
     await ready;
@@ -346,12 +374,14 @@ window.DZProgress = (() => {
     return true;
   }
 
+  // Miniaturas de las líneas del carrito y del pedido.
   const MOSAIC_CELLS = 4;
   const EMPTY_CELL = '<span class="lthumb__cell"></span>';
   const photoOf = (item) => (item.image
     ? `<img src="${esc(item.image)}" alt="" loading="lazy" decoding="async">`
     : `<span class="lthumb__none">${esc(Array.from(item.name ?? '·')[0])}</span>`);
 
+  // Foto de la pieza; un drop muestra sus piezas en un mosaico de 2 × 2.
   function lineThumb(line) {
     const pieces = line.includes ?? [];
     if (!pieces.length) return `<span class="lthumb" aria-hidden="true">${photoOf(line)}</span>`;
@@ -363,6 +393,7 @@ window.DZProgress = (() => {
     return `<span class="lthumb lthumb--mosaic" aria-hidden="true">${cells.join('')}</span>`;
   }
 
+  // Último pago abierto desde este navegador, para volver a su recibo si se cerró Wompi sin regresar.
   const LAST_PAYMENT = 'dz.pago.ultimo';
   const LAST_PAYMENT_RE = /^\/pago(?:\.html)?\?ref=DZ\d{6}-[A-Z2-9]{6}&k=[\w-]+$/;
   const LAST_PAYMENT_MS = 24 * 60 * 60 * 1000;
@@ -380,6 +411,7 @@ window.DZProgress = (() => {
     } catch {
     }
   }
+  // El último pedido abierto en Wompi, o null si no hay o ya pasó un día.
   function lastPayment() {
     let last = null;
     try {
@@ -393,6 +425,7 @@ window.DZProgress = (() => {
     return null;
   }
 
+  // Olvida los logros y vistas guardados en este navegador.
   function clearLocal() {
     writeLocal(new Map());
     writeSeenLocal(new Set());
@@ -403,6 +436,7 @@ window.DZProgress = (() => {
     }
   }
 
+  // Aplica los textos de la curaduría a logros y niveles.
   function applyCopy(site) {
     Object.entries(site?.logros?.items ?? {}).forEach(([id, item]) => {
       const a = BY_ID.get(id);
@@ -421,6 +455,7 @@ window.DZProgress = (() => {
     emit();
   }
 
+  // Notificaciones de logros y XP: hasta 3 a la vez y las demás en cola.
   const MAX_VISIBLE = 3;
   const queue = [];
   let visible = 0;
@@ -433,6 +468,7 @@ window.DZProgress = (() => {
   function pump() {
     while (visible < MAX_VISIBLE && queue.length) showToast(queue.shift());
   }
+  // Muestra una notificación y la quita después de unos segundos.
   function showToast({ html, kind, lv }) {
     const el = document.createElement('div');
     el.className = `toast toast--${kind}`;
@@ -463,6 +499,7 @@ window.DZProgress = (() => {
     pump();
   }
 
+  // Notificación de un logro desbloqueado.
   function toastAchievement(id) {
     const a = BY_ID.get(id);
     if (!a) return;
@@ -478,12 +515,14 @@ window.DZProgress = (() => {
     });
   }
 
+  // Toma la credencial que devolvió el servidor por algo que no es un logro.
   function takeUser(next) {
     if (!user || !next) return;
     adopt(next);
     emit();
   }
 
+  // Anuncia XP que no viene de logros, como una partida del arcade, y la subida de nivel si toca.
   function gainXp(next, xp, label) {
     if (!user || !next) return;
     const before = stats().level;
@@ -502,6 +541,7 @@ window.DZProgress = (() => {
     if (user.level > before) toastLevel(user.level);
   }
 
+  // Notificación de subida de nivel.
   function toastLevel(level) {
     const l = LEVELS[level - 1];
     if (!l) return;

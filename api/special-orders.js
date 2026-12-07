@@ -1,3 +1,4 @@
+// Encargos de «cazadores de reliquias»: alguien pide una pieza y se le responde por WhatsApp.
 import { randomBytes } from 'node:crypto';
 import { route, readJson, CACHE, HttpError, assertSameOrigin, clientIp } from '../lib/http.js';
 import { getDb } from '../lib/mongodb.js';
@@ -6,14 +7,17 @@ import { COLLECTIONS } from '../lib/catalog.js';
 import { limit } from '../lib/rate-limit.js';
 import { consentOf, purgeStaleSpecialOrders } from '../lib/privacy.js';
 
+// Código corto del encargo, por ejemplo DZ-3FA9C1.
 const newCode = () => `DZ-${randomBytes(3).toString('hex').toUpperCase()}`;
 
+// Valida un celular colombiano: 10 dígitos que empiezan por 3; acepta espacios, guiones y +57.
 export function whatsappNumber(value) {
   const digits = String(value ?? '').replace(/[\s().-]/g, '').replace(/^\+?57(?=3\d{9}$)/, '');
   if (!/^3\d{9}$/.test(digits)) throw new HttpError(400, 'Escribe tu WhatsApp: un celular de 10 dígitos que empiece por 3.');
   return digits;
 }
 
+// POST guarda el encargo con la pieza, el WhatsApp y el consentimiento.
 export default route({
   async POST(req, res) {
     res.setHeader('Cache-Control', CACHE.none);

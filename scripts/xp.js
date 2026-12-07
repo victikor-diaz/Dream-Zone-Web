@@ -1,3 +1,4 @@
+// XP de una credencial: npm run xp -- correo@ejemplo.com [xp extra] muestra su progreso o fija su XP extra.
 import { getDb, closeDb } from '../lib/mongodb.js';
 import { COLLECTIONS } from '../lib/catalog.js';
 import { email as emailField } from '../lib/validate.js';
@@ -6,6 +7,7 @@ import { ACHIEVEMENTS, LEVEL_XP, MAX_EXTRA_XP, progressOf } from '../lib/achieve
 const NAMES = ['Novato', 'Adepto', 'Leyenda', 'Mítico'];
 const [raw, amountRaw] = process.argv.slice(2);
 
+// Muestra XP, nivel y logros de la cuenta; con una cantidad fija su XP extra y con 0 lo quita.
 async function main() {
   let email;
   try {

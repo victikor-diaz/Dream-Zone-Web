@@ -1,3 +1,4 @@
+// Carga índices y datos de ejemplo en MongoDB: npm run seed (sin pisar lo editado) o npm run seed:fresh (borra y recrea piezas y drops).
 import { getDb, closeDb } from '../lib/mongodb.js';
 import { ensureIndexes } from '../lib/indexes.js';
 import { COLLECTIONS } from '../lib/catalog.js';
@@ -5,6 +6,7 @@ import { products, drop } from './seed-data.js';
 
 const fresh = process.argv.includes('--fresh');
 
+// Crea los índices e inserta las piezas y el drop que falten.
 async function main() {
   const db = await getDb();
   console.log(`> conectado a "${db.databaseName}"${fresh ? ' (modo --fresh)' : ''}`);

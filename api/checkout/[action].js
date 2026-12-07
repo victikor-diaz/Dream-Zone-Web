@@ -1,3 +1,4 @@
+// Pagos con Wompi: cotizar, crear el pedido, consultar su estado y recibir los avisos de Wompi.
 import { timingSafeEqual } from 'node:crypto';
 import { waitUntil } from '@vercel/functions';
 import { route, readJson, HttpError, CACHE, assertSameOrigin, clientIp, queryString } from '../../lib/http.js';
@@ -20,6 +21,7 @@ const SWEEP_MAX = 40;
 const SWEEP_MS = 30 * 1000;
 const MINE_MAX = 3;
 
+// Líneas del carrito de esta cookie, sin las piezas o drops que ya se borraron.
 async function cartItems(db, req) {
   const cartId = readCartId(req);
   const cart = cartId ? await db.collection(COLLECTIONS.carts).findOne({ _id: cartId }) : null;
@@ -29,6 +31,7 @@ async function cartItems(db, req) {
 
 const MINE_PAGE = 5;
 
+// Manda los correos del pago aprobado: al comprador y a la curaduría.
 function confirmByMail(req, order) {
   if (order?.status !== 'approved' || !mailEnabled() || (order.mailedAt && order.staffMailedAt)) return;
   waitUntil((async () => {
@@ -40,6 +43,7 @@ function confirmByMail(req, order) {
   })());
 }
 
+// Pedidos reales sin resolver y recientes, el más nuevo primero.
 const openOrders = (db, match, max) => db.collection(COLLECTIONS.orders)
   .find({
     ...match,
@@ -52,6 +56,7 @@ const openOrders = (db, match, max) => db.collection(COLLECTIONS.orders)
   .limit(max)
   .toArray();
 
+// Solo deja pasar a Vercel Cron, que manda el CRON_SECRET.
 function assertCron(req) {
   const secret = process.env.CRON_SECRET;
   const got = Buffer.from(String(req.headers.authorization ?? ''));
@@ -59,6 +64,7 @@ function assertCron(req) {
   if (!secret || got.length !== want.length || !timingSafeEqual(got, want)) throw new HttpError(401, 'No autorizado.');
 }
 
+// Pregunta a Wompi por un pedido sin resolver, por el id de la transacción y por su referencia.
 async function refresh(db, cfg, order, txId) {
   if (!OPEN_STATUSES.includes(order.status)) return { order, checked: true };
   if (!cfg) return { order, checked: false };
@@ -74,8 +80,10 @@ async function refresh(db, cfg, order, txId) {
   }
 }
 
+// Acciones por método: cada una responde en /api/checkout/<acción>.
 const ACTIONS = {
   GET: {
+    // Cotiza el carrito: precios, descuento por nivel y envío.
     async quote({ req, res, db }) {
       const auth = await currentUser(db, req);
       const { items, removed } = await cartItems(db, req);
@@ -99,11 +107,13 @@ const ACTIONS = {
       });
     },
 
+    // Municipios de cada departamento, de la lista oficial del DANE.
     async places({ res }) {
       res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800');
       res.status(200).json({ cities: CITY_NAMES });
     },
 
+    // Estado de un pedido; si sigue pendiente, le pregunta a Wompi.
     async status({ req, res, db }) {
       const reference = String(queryString(req, 'ref') ?? '');
       const order = /^DZ\d{6}-[A-Z2-9]{6}$/.test(reference)
@@ -118,6 +128,7 @@ const ACTIONS = {
       res.status(200).json({ order: toPublicOrder(current), checked });
     },
 
+    // Vercel Cron: cada 5 minutos revisa con Wompi los pedidos abiertos.
     async conciliar({ req, res, db }) {
       assertCron(req);
       const cfg = wompiConfig();
@@ -139,6 +150,7 @@ const ACTIONS = {
       res.status(200).json({ open: list.length, checked, approved });
     },
 
+    // Lo pagado por la credencial con sesión, de 5 en 5, con sus totales.
     async mine({ req, res, db }) {
       const { user } = await requireUser(db, req);
       const cfg = wompiConfig();
@@ -160,6 +172,7 @@ const ACTIONS = {
   },
 
   POST: {
+    // Crea el pedido (exige sesión) y devuelve el enlace de pago de Wompi.
     async create({ req, res, db }) {
       assertSameOrigin(req);
       await limit(db, `checkout:${clientIp(req)}`, { max: 20, windowMs: 15 * MIN });
@@ -179,6 +192,7 @@ const ACTIONS = {
       });
     },
 
+    // Aviso de Wompi: revisa la firma y aplica la transacción que devuelve la API de Wompi.
     async wompi({ req, res, db }) {
       const cfg = wompiConfig();
       const event = readJson(req);
@@ -203,6 +217,7 @@ const ACTIONS = {
   },
 };
 
+// Busca la acción de la URL y la ejecuta.
 async function dispatch(req, res) {
   res.setHeader('Cache-Control', CACHE.none);
   const name = queryString(req, 'action');

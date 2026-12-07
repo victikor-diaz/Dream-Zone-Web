@@ -1,14 +1,18 @@
+// Página de privacidad: llena los datos del responsable desde la curaduría y marca en el índice la sección que se lee.
 (() => {
   'use strict';
 
   const $$ = (sel) => Array.from(document.querySelectorAll(sel));
   const UNSET = /^por definir$/i;
+  // Pone un dato en todos los lugares de la página que lo muestran.
   const fill = (key, value) => $$(`[data-p="${key}"]`).forEach((el) => { el.textContent = value; });
+  // Devuelve el dato si ya está definido; «por definir» cuenta como vacío.
   const given = (value) => {
     const s = String(value ?? '').trim();
     return s && !UNSET.test(s) ? s : '';
   };
 
+  // Llena los datos del responsable y oculta las líneas que no tienen dato.
   function apply(site) {
     const p = site?.privacidad ?? {};
     const v = site?.visita ?? {};
@@ -26,11 +30,13 @@
     .then((data) => { if (data?.site) apply(data.site); })
     .catch(() => {   });
 
+  // El índice marca la sección que se está leyendo.
   const links = $$('.legal__toc a');
   const sections = links.map((a) => document.getElementById(a.getAttribute('href').slice(1)));
   if (!links.length || sections.some((s) => !s)) return;
   let picked = null;
   let queued = false;
+  // Marca la última sección cuyo inicio ya pasó el primer tercio de la pantalla.
   function mark() {
     queued = false;
     let current = null;
@@ -42,6 +48,7 @@
       else a.removeAttribute('aria-current');
     });
   }
+  // Agrupa los avisos del scroll en uno por cuadro.
   const queue = () => { if (!queued) { queued = true; requestAnimationFrame(mark); } };
   links.forEach((a, i) => a.addEventListener('click', () => { picked = sections[i]; queue(); }));
   ['wheel', 'touchstart', 'keydown'].forEach((type) => window.addEventListener(type, () => { picked = null; }, { passive: true }));

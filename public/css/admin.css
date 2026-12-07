@@ -1,5 +1,7 @@
+/* Estilos de la curaduría: el mismo lenguaje que la tienda, con serif para nombres, mono para datos y líneas finas. */
 .cur-page { --adm-h: 50px; --top: calc(var(--bar-h) + var(--adm-h)); padding-bottom: 0; }
 
+/* Pantalla para quien no tiene permiso. */
 .gate {
   display: grid; align-content: center; justify-items: start; gap: 22px;
   min-height: calc(100dvh - var(--top)); max-width: 860px; margin: 0 auto; padding: 48px var(--pad);
@@ -10,6 +12,7 @@
 .gate__how { font-size: 11px; }
 .gate code { padding: 2px 6px; border: 1px solid var(--line-2); background: var(--panel); color: var(--ink); }
 
+/* Diseño en dos columnas: lista de piezas y editor. */
 .cur { display: grid; grid-template-columns: minmax(340px, 30fr) 70fr; min-height: calc(100dvh - var(--top)); }
 .cur__side {
   position: sticky; top: var(--top); height: calc(100dvh - var(--top));
@@ -25,6 +28,7 @@
 .cur__side .list-status { padding: 24px var(--pad); }
 .cur__main { min-width: 0; }
 
+/* Fichas de opciones. */
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip {
   --chip: var(--ink);
@@ -46,6 +50,7 @@
 .chip[data-status="draft"] { --chip: var(--z-retro); }
 .chip[data-status="archived"] { --chip: var(--c-gray-200); }
 
+/* Lista de piezas. */
 .it { position: relative; border-bottom: 1px solid var(--line); }
 .it::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--tone); }
 .it__btn {
@@ -70,6 +75,7 @@
 .it__status[data-status="archived"] { --st: var(--c-gray-500); }
 .it__side { grid-area: side; display: grid; justify-items: end; gap: 2px; font-size: 11px; font-variant-numeric: tabular-nums; }
 .it__stock { font-size: 11px; color: var(--ink-3); }
+/* Aviso de pieza sin peso. */
 .it__warn { color: var(--b-hot); }
 .it.is-open .it__warn { color: var(--on-tone); }
 .it:hover { background: var(--panel); }
@@ -80,10 +86,12 @@
 .it.is-open .it__thumb { --ill-bg: rgba(0, 0, 0, .12); }
 .it.is-open .it__thumb svg { color: var(--on-tone); }
 
+/* Editor vacío. */
 .cur__empty { display: grid; align-content: center; gap: 22px; min-height: calc(100dvh - var(--top)); padding: var(--pad) clamp(24px, 5vw, 96px); }
 .cur__empty-title { max-width: 15ch; font-family: var(--f-serif); font-weight: 400; font-size: clamp(40px, 4.6vw, 80px); font-size: max(24px, round(nearest, clamp(40px, 4.6vw, 80px), 8px)); line-height: .95; letter-spacing: 0; }
 .cur__empty p { font-size: 11px; }
 
+/* Barra del editor. */
 .ed__bar {
   position: sticky; top: var(--top); z-index: 20;
   display: flex; align-items: center; gap: 12px 20px; padding: 12px var(--pad);
@@ -107,6 +115,7 @@
 }
 .ed__form { min-width: 0; }
 
+/* Secciones del formulario. */
 .fs { min-width: 0; margin: 0; padding: 32px 0 36px; border: 0; border-bottom: 1px solid var(--line); }
 .fs legend {
   float: left; width: 100%; display: flex; align-items: baseline; gap: 12px; padding: 0; margin-bottom: 22px;
@@ -135,6 +144,7 @@
 .fld__hint { font-size: 11px; color: var(--ink-3); }
 .fld__hint[data-state="warn"] { color: var(--z-retro); }
 
+/* Interruptor. */
 .toggle { display: flex; align-items: center; gap: 12px; min-height: 44px; font-size: 11px; cursor: pointer; }
 .toggle input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .toggle__ui { position: relative; flex: none; width: 46px; height: 26px; border: 1px solid var(--line-2); background: var(--panel); transition: background-color 120ms, border-color 120ms; }
@@ -143,6 +153,7 @@
 .toggle input:checked + .toggle__ui::after { transform: translateX(20px); background: var(--on-tone); }
 .toggle input:focus-visible + .toggle__ui { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+/* Rareza. */
 .rarity { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
 .rar-opt {
   --r: var(--r-1);
@@ -157,6 +168,7 @@
 .rar-opt:has(input:checked) { border-color: var(--r); background: color-mix(in oklab, var(--r) 16%, transparent); }
 .rar-opt:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+/* Ilustración. */
 .icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }
 .icon-opt {
   --ill-bg: var(--bg);
@@ -169,6 +181,7 @@
 .icon-opt:has(input:checked) svg { color: var(--tone); }
 .icon-opt:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+/* Color. */
 .swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .sw {
   position: relative; display: inline-grid; place-items: center; width: 40px; height: 40px;
@@ -185,6 +198,7 @@
 }
 .sw--custom:has(input:checked) { background: var(--tone); }
 
+/* Fotos. */
 .drop {
   display: grid; justify-items: center; gap: 8px; padding: 32px 16px; text-align: center;
   border: 1px dashed var(--line-2); transition: border-color 120ms, background-color 120ms;
@@ -218,10 +232,12 @@
   animation: blink 1.2s steps(1, end) infinite;
 }
 
+/* Zona de peligro. */
 .danger { display: flex; flex-wrap: wrap; gap: 12px; padding: 32px 0 0; }
 .btn--danger { background: transparent; border-color: var(--c-red); color: var(--c-red); }
 .btn--danger:hover, .btn--danger.is-armed { background: var(--c-red); color: var(--on-tone); }
 
+/* Vista previa. */
 .pv {
   position: sticky; top: calc(var(--top) + 80px); display: grid; gap: 10px; padding-top: 28px;
   max-height: calc(100dvh - var(--top) - 80px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
@@ -241,6 +257,7 @@
 .pv__sh { color: var(--tone); stroke: var(--tone); }
 .pv__card.has-photo .pv__ill { opacity: 0; }
 .pv__photo { position: absolute; inset: 8%; }
+/* El mismo marco cuadrado del visor de la tienda. */
 @supports (width: 1cqw) {
   .pv__stage { container-type: size; }
   .pv__photo { --frame: calc(min(100cqw, 100cqh) * .9); inset: auto; top: calc((100cqh - var(--frame)) / 2); left: calc((100cqw - var(--frame)) / 2); width: var(--frame); height: var(--frame); }
@@ -275,6 +292,7 @@
 .pv__rows .row__add { min-height: 64px; }
 .pv__rows .row__add svg { width: 18px; height: 18px; }
 
+/* Pantallas medianas y celular. */
 @media (max-width: 1279px) {
   .ed__body { grid-template-columns: minmax(0, 1fr); }
   .pv {
@@ -310,6 +328,7 @@
   .ed__actions { flex-wrap: wrap; justify-content: flex-end; }
   .cur__head { padding-top: 20px; }
 }
+/* Módulos: cada uno tiene su color y lo usa en su editor. */
 [data-tab="piezas"], .adm-view[data-view="piezas"] { --tab: #3db8f5; }
 [data-tab="pagina"], .adm-view[data-view="pagina"] { --tab: #e4ff5e; }
 [data-tab="drops"], .adm-view[data-view="drops"] { --tab: #ff7849; }
@@ -347,6 +366,7 @@
 }
 .adm-nav a[aria-current="page"] .adm-nav__badge { background: var(--on-tone); color: var(--tab); }
 
+/* Lista de drops. */
 .cur__intro { padding: 0 var(--pad) 14px; font-size: 11px; line-height: 1.5; color: var(--ink-3); border-bottom: 1px solid var(--line); }
 .it__status[data-status="live"] { --st: #4ade80; }
 .it__status[data-status="paused"] { --st: #ffb238; }
@@ -385,6 +405,7 @@
 .pv-drop__note[data-status="live"] { color: #4ade80; }
 .pv-drop__note[data-status="paused"] { color: #ffb238; }
 
+/* Drops: elegir las piezas del bundle. */
 .picks { gap: 10px; }
 .picks__list { display: grid; max-height: 340px; overflow-y: auto; overscroll-behavior: contain; margin: 0; padding: 0; list-style: none; border: 1px solid var(--line-2); }
 .picks[aria-invalid="true"] .picks__list { border-color: var(--c-red); }
@@ -401,6 +422,7 @@
 .picks__sum { font-size: 11px; color: var(--ink-2); }
 
 
+/* Página: formulario y vista previa. */
 .pg__body {
   display: grid; grid-template-columns: 200px minmax(0, 1fr) minmax(380px, 38%); gap: 0 clamp(20px, 2.4vw, 40px);
   align-items: start; padding: 0 var(--pad) 120px;
@@ -432,6 +454,7 @@
 
 .lst__items { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .lst__item { border: 1px solid var(--line-2); background: var(--bg); }
+/* Zonas: cada fila lleva el color de su zona. */
 .lst__item[style*="--tone"] { border-left: 4px solid var(--tone); }
 .lst__item > .sub__grid { padding: 12px; }
 .lst__head {
@@ -468,6 +491,7 @@
 .pg__frame iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; background: var(--bg); }
 .pg__pv-btn, .pg__pv-close { display: none; }
 
+/* Buzón y equipo. */
 .adm-page { max-width: 1320px; margin: 0 auto; padding: 28px var(--pad) 120px; }
 .adm-page__head {
   display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px;
@@ -533,6 +557,7 @@
 .mem__you { font-size: 11px; color: var(--tone); }
 .team__foot { margin-top: 14px; font-size: 11px; }
 
+/* Módulos en pantallas medianas y celular. */
 @media (max-width: 1279px) {
   .pg__body { grid-template-columns: 190px minmax(0, 1fr); }
   .pg__preview { display: none; }
@@ -562,6 +587,7 @@
   .sub-row { grid-template-columns: minmax(0, 1fr) auto; }
   .sub-row .muted { display: none; }
 }
+/* Compra en la sala: sumar XP a una credencial y las últimas compras. */
 .pd-head__actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .sala-xp {
   display: grid; grid-template-columns: minmax(0, 440px) minmax(0, 1fr); gap: clamp(24px, 4vw, 64px); align-items: start;
@@ -599,6 +625,7 @@
   .sala-sale [data-sala-undo] { grid-column: 1 / -1; justify-self: start; }
 }
 .pd-summary { margin: -8px 0 18px; font-size: 11px; color: var(--ink-2); }
+/* Pedidos: buscar y ordenar. */
 .pd-tools { display: flex; flex-wrap: wrap; align-items: stretch; gap: 12px 24px; margin-bottom: 16px; }
 .pd-finder { flex: 1 1 360px; }
 .pd-sort { display: flex; align-items: center; gap: 10px; font-size: 11px; letter-spacing: 1px; text-transform: uppercase; color: var(--ink-3); }
@@ -627,6 +654,7 @@
 .pd__meta a { color: var(--ink); }
 .pd__warn { padding: 8px 12px; border: 1px solid var(--c-red); color: var(--c-red); font-size: 11px; }
 .pd__note { font-size: 11px; color: var(--ink-3); }
+/* Despacho: transportadora y número de guía. */
 .pd__foot { display: grid; gap: 10px; margin-top: 4px; padding-top: 12px; border-top: 1px dashed var(--line-2); }
 .pd__shipped { font-size: 11px; color: var(--ink-2); }
 .pd__shipped b { color: var(--st); font-weight: 600; }
@@ -648,6 +676,7 @@
 .pv-drop__mail .link { font-size: 11px; }
 .pd__ship .btn { min-height: 38px; }
 .pd__ship .pd__note { flex-basis: 100%; }
+/* Tallas de la pieza. */
 .sizes-ed { gap: 10px; }
 .sizes-ed__grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
 .sizes-ed__cell { display: grid; gap: 4px; }

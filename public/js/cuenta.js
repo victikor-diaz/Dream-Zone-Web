@@ -1,9 +1,11 @@
+// Página de cuenta: entrar, registrarse, recuperar la contraseña y la credencial del jugador.
 (() => {
   'use strict';
 
   const $ = (sel, ctx = document) => ctx.querySelector(sel);
   const $$ = (sel, ctx = document) => Array.from(ctx.querySelectorAll(sel));
   const pad = (n) => String(n).padStart(2, '0');
+  // Escapa texto para meterlo en HTML.
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => (
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
   ));
@@ -11,8 +13,10 @@
   const money = (cents) => `$${Math.round(cents / 100).toLocaleString('es-CO')}`;
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const RARITY = ['', 'Común', 'Poco común', 'Rara', 'Épica', 'Legendaria'];
+  // Logros, XP y nivel, compartidos con la tienda.
   const progress = window.DZProgress;
 
+  // Llama a la API; si no hay internet o el servidor falla, lanza un mensaje claro.
   async function api(path, { method = 'GET', body } = {}) {
     const res = await fetch(path, {
       method,
@@ -29,9 +33,11 @@
     return data;
   }
 
+  // Parámetros de la URL: token de recuperación y página a la que volver tras entrar.
   const params = new URLSearchParams(window.location.search);
   const resetToken = params.get('token');
   const nextParam = params.get('next');
+  // Solo vuelve a páginas propias, como /pago o /admin.
   const next = nextParam && /^[a-z0-9-]+(?:\.html)?$/.test(nextParam) ? `/${nextParam.replace(/\.html$/, '')}` : null;
   const TOKEN_VIEWS = ['restablecer', 'activar'];
   if (resetToken) {
@@ -42,6 +48,7 @@
   let user = null;
   let view = null;
 
+  // Títulos y textos de cada vista.
   const COPY = {
     entrar: {
       title: 'Entra al <em class="echo" data-text="archivo">archivo</em>.',
@@ -65,6 +72,7 @@
     },
   };
 
+  // Cambia de vista: entrar, registro, recuperar o credencial.
   function setView(name) {
     view = name;
     if (user && !TOKEN_VIEWS.includes(view)) view = 'perfil';
@@ -105,6 +113,7 @@
     renderCard();
   }
 
+  // Mis pedidos: lo pagado de 5 en 5, con la guía de cada envío.
   const METHOD_LABEL = {
     CARD: 'Tarjeta', NEQUI: 'Nequi', PSE: 'PSE', DAVIPLATA: 'Daviplata', BANCOLOMBIA_TRANSFER: 'Botón Bancolombia',
     BANCOLOMBIA_QR: 'QR Bancolombia', BANCOLOMBIA_BNPL: 'Compra y paga después', SU_PLUS: 'SU+ Pay', SIMULADO: 'Pago simulado',
@@ -115,9 +124,12 @@
   let ordersPage = 1;
   let ordersScrolled = false;
 
+  // Dice si el pedido se recoge en la tienda.
   const pickup = (o) => o.delivery.method === 'tienda';
+  // Estado visible del pedido.
   const stateLabel = (o) => (o.fulfillment !== 'enviado' ? 'Pagado' : pickup(o) ? 'Listo para recoger' : 'Enviado');
 
+  // La entrega: transportadora y guía, o qué falta para que salga.
   function shipHtml(o) {
     const s = o.shipment;
     if (pickup(o)) {
@@ -133,6 +145,7 @@
       </div>`;
   }
 
+  // Un recibo: plegado muestra qué, cuándo, cuánto y su estado; desplegado, la entrega y cada pieza.
   function orderHtml(o, open) {
     const units = o.lines.reduce((n, l) => n + l.qty, 0);
     const [first] = o.lines;
@@ -163,6 +176,7 @@
       </li>`;
   }
 
+  // Botones de página de los pedidos.
   function minePagerHtml(page, pages) {
     const nums = [];
     for (let n = 1; n <= pages; n += 1) {
@@ -177,6 +191,7 @@
       <button class="pager__step" type="button" data-page="${page + 1}"${page === pages ? ' disabled' : ''}>Anteriores →</button>`;
   }
 
+  // Carga una página de pedidos.
   async function loadOrders(page = ordersPage) {
     if (!user) return;
     if (!ordersFor?.startsWith(`${user.email}#`)) page = 1;
@@ -225,6 +240,7 @@
     setTimeout(() => { btn.textContent = 'Copiar'; }, 1800);
   });
 
+  // La vista sale del #hash de la URL; sin él, entrar.
   function currentView() {
     return window.location.hash.slice(1) || 'entrar';
   }
@@ -234,11 +250,14 @@
     if (form && !form.hidden) form.querySelector('input')?.focus();
   });
 
+  // La credencial.
   const card = $('#idcard');
+  // Fecha corta.
   const fmtDate = (iso) => {
     const d = new Date(iso);
     return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${String(d.getFullYear()).slice(2)}`;
   };
+  // ID corto y estable a partir del correo; solo decorativo.
   const cardId = (text) => {
     let h = 0x811c9dc5;
     for (const ch of text) {
@@ -248,6 +267,7 @@
     return `DZ-${h.toString(16).toUpperCase().padStart(8, '0').slice(0, 4)}`;
   };
 
+  // Lo que se edita en «Editar credencial» se ve en la tarjeta antes de guardar.
   const profileForm = $('#f-perfil');
   const profileDraft = () => {
     const f = profileForm.elements;
@@ -258,6 +278,7 @@
     };
   };
 
+  // Pinta la tarjeta con nombre, nivel, XP y logros.
   function renderCard() {
     const activating = !$('#f-activar').hidden;
     const draftForm = [$('#f-registro'), $('#f-activar')].find((f) => !f.hidden);
@@ -294,6 +315,7 @@
   $('#f-registro').addEventListener('input', renderCard);
   $('#f-activar').addEventListener('input', renderCard);
 
+  // Lámina holográfica: sigue al cursor y la tarjeta se inclina un poco.
   const intro = $('.acct__intro');
   intro.addEventListener('pointermove', (e) => {
     if (e.pointerType !== 'mouse' || reduceMotion.matches) return;
@@ -312,6 +334,7 @@
     card.style.setProperty('--ry', '0deg');
   });
 
+  // Pinta los datos del perfil.
   function renderProfile() {
     if (!user) return;
     $('#p-name').textContent = user.name;
@@ -338,16 +361,19 @@
     }).join('');
   }
 
+  // Frase de bienvenida con lo que falta para el siguiente nivel.
   function renderLead() {
     if (view === 'perfil' && user) $('#acct-lead').textContent = `Esta es tu credencial de jugador. ${progress.nextStep()}`;
   }
 
+  // Un logro o nivel nuevo, también desde otra pestaña, se ve al instante.
   progress.subscribe(() => {
     renderCard();
     renderProfile();
     renderLead();
   });
 
+  // Entra a la credencial; fresh anuncia el primer logro de una cuenta nueva.
   function signedIn(nextUser, message, { fresh = false } = {}) {
     user = nextUser;
     progress.setUser(nextUser);
@@ -364,6 +390,7 @@
     say($('#v-perfil'), message, 'ok');
   }
 
+  // Mensaje de estado de una ficha.
   function say(scope, text, stateName) {
     const msg = scope.querySelector('.form-msg');
     msg.textContent = text;
@@ -371,6 +398,7 @@
     else delete msg.dataset.state;
   }
 
+  // Marca un campo con error y explica cómo arreglarlo.
   function invalid(form, input, text) {
     input.setAttribute('aria-invalid', 'true');
     say(form, text, 'error');
@@ -378,16 +406,19 @@
     return false;
   }
 
+  // Quita las marcas de error de una ficha.
   function clearInvalid(form) {
     $$('[aria-invalid]', form).forEach((el) => el.removeAttribute('aria-invalid'));
   }
 
+  // Al corregir un campo se le quita la marca de error.
   $$('form.ficha--acct').forEach((form) => form.addEventListener('input', (e) => {
     if (!e.target.hasAttribute?.('aria-invalid')) return;
     e.target.removeAttribute('aria-invalid');
     if (form.querySelector('.form-msg')?.dataset.state === 'error') say(form, '');
   }));
 
+  // Envía un formulario con el botón bloqueado; los errores de la API se muestran en la ficha.
   async function submit(form, run) {
     const button = form.querySelector('[type="submit"]');
     button.disabled = true;
@@ -401,6 +432,7 @@
     }
   }
 
+  // Correo con formato válido.
   const validEmail = (input) => input.value.trim() && input.checkValidity();
 
   $('#f-entrar').addEventListener('submit', (e) => {
@@ -438,12 +470,14 @@
     });
   });
 
+  // Códigos de 6 dígitos: se pegan con o sin espacio y se ven como «123 456».
   $$('.ficha__code').forEach((input) => input.addEventListener('input', () => {
     const d = input.value.replace(/\D/g, '').slice(0, 6);
     input.value = d.length > 3 ? `${d.slice(0, 3)} ${d.slice(3)}` : d;
   }));
 
   const RESEND_S = 60;
+  // El botón para pedir otro código se habilita pasado un minuto.
   function cooldown(btn, previous) {
     clearInterval(previous);
     let left = RESEND_S;
@@ -458,9 +492,11 @@
     return timer;
   }
 
+  // Recuperar: primero el correo; después, en la misma ficha, el código y la contraseña nueva.
   const recForm = $('#f-recuperar');
   let resendTimer = null;
 
+  // Muestra u oculta el paso del código.
   function codeStep(on) {
     const { email, code } = recForm.elements;
     recForm.dataset.step = on ? 'code' : 'email';
@@ -474,6 +510,7 @@
     if (on) code.focus();
   }
 
+  // Pide el código de recuperación.
   async function sendCode() {
     const { email } = recForm.elements;
     await api('/api/auth/forgot', { method: 'POST', body: { email: email.value } });
@@ -548,10 +585,12 @@
     });
   });
 
+  // Cambiar contraseña: con la actual o con un código que llega al correo.
   const pwForm = $('#f-password');
   const PW_NOTE = 'Al guardar se cierran tus sesiones en otros dispositivos.';
   let pwResendTimer = null;
 
+  // Cambia entre usar la contraseña actual o un código.
   function pwMode(mode) {
     pwForm.dataset.mode = mode;
     $$('[data-pw-mode]', pwForm).forEach((el) => { el.hidden = el.dataset.pwMode !== mode; });
@@ -562,6 +601,7 @@
     $('[data-pw-note]', pwForm).textContent = PW_NOTE;
   }
 
+  // Pide el código para cambiar la contraseña.
   async function pwSendCode() {
     const data = await api('/api/auth/password', { method: 'POST', body: { step: 'code' } });
     pwMode('code');
@@ -601,8 +641,10 @@
     }
   });
 
+  // Editar credencial: nombre, apodo y color; el apodo sigue la misma regla que el servidor.
   const NICK_RE = /^[\p{L}\p{N}][\p{L}\p{N} ._'-]*$/u;
 
+  // Muestras de color del avatar; las que piden más nivel o un logro quedan bloqueadas.
   function renderSwatches(force = false) {
     const box = $('#swatches');
     const { level } = progress.stats();
@@ -625,6 +667,7 @@
     if (!box.querySelector('input:checked')) box.querySelector('input[value="nivel"]').checked = true;
   }
 
+  // La ficha vuelve a lo guardado en la cuenta.
   function fillProfileForm() {
     if (!user) return;
     profileForm.elements.name.value = user.name;
@@ -672,9 +715,11 @@
     });
   });
 
+  // Borrar la credencial: contraseña, código del correo y escribir BORRAR.
   const delForm = $('#f-borrar');
   let delResendTimer = null;
 
+  // Muestra el paso del borrado en que va.
   function delStage(stage) {
     delForm.dataset.stage = stage;
     const open = stage !== 'closed';
@@ -695,6 +740,7 @@
     }
   }
 
+  // Pide el código para confirmar el borrado.
   async function delSendCode() {
     const data = await api('/api/auth/delete', { method: 'POST', body: { step: 'start', password: delForm.elements.password.value } });
     delStage('code');
@@ -756,6 +802,7 @@
     say($('#f-entrar'), 'Sesión cerrada. Vuelve pronto.', 'ok');
   });
 
+  // Botón para ver u ocultar la contraseña.
   $$('[data-reveal]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const input = document.getElementById(btn.dataset.reveal);
@@ -766,6 +813,7 @@
     });
   });
 
+  // Fuerza de la contraseña, medida como rareza de botín.
   function defense(pw) {
     let score = 0;
     if (pw.length >= 8) score += 1;
@@ -777,6 +825,7 @@
     return Math.max(1, Math.min(5, score));
   }
 
+  // Pinta la fuerza de la contraseña bajo el campo.
   function renderStrength(el) {
     const pw = document.getElementById(el.dataset.strengthFor).value;
     if (!pw) {
@@ -796,6 +845,7 @@
     document.getElementById(el.dataset.strengthFor).addEventListener('input', () => renderStrength(el));
   });
 
+  // Inicio: consulta la sesión y muestra la vista que toca.
   async function init() {
     api('/api/site').then(({ site }) => progress.applyCopy(site)).catch(() => {});
     try {

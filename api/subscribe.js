@@ -1,3 +1,4 @@
+// Lista de aviso de drops: alta con el correo y baja con el enlace que trae cada correo.
 import { route, readJson, CACHE, queryString } from '../lib/http.js';
 import { getDb } from '../lib/mongodb.js';
 import { email } from '../lib/validate.js';
@@ -7,6 +8,7 @@ import { consentOf } from '../lib/privacy.js';
 
 const TOKEN_RE = /^[A-Za-z0-9_-]{24}$/;
 
+// Da de baja con el token del enlace; si ya no existe, tampoco falla.
 async function unsubscribe(token) {
   if (!TOKEN_RE.test(token ?? '')) return false;
   const db = await getDb();
@@ -14,6 +16,7 @@ async function unsubscribe(token) {
   return deletedCount > 0;
 }
 
+// POST suscribe un correo a los avisos de drops; GET con ?baja= borra la suscripción.
 export default route({
   async GET(req, res) {
     res.setHeader('Cache-Control', CACHE.none);

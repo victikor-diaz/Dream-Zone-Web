@@ -1,3 +1,4 @@
+// Carrito guardado por cookie: ver el resumen, añadir piezas o drops y cambiar unidades.
 import { route, readJson, HttpError, CACHE } from '../lib/http.js';
 import { getDb } from '../lib/mongodb.js';
 import { slug, int } from '../lib/validate.js';
@@ -7,8 +8,10 @@ import { COLLECTIONS, DROP_CODE_RE, coverUrl, isPurchasable, hasSizes, sizeStock
 const MAX_QTY_PER_ITEM = 5;
 const MAX_LINES = 30;
 const EMPTY = { count: 0, items: [], subtotalCents: 0 };
+// Nombre visible de un drop, por ejemplo «Drop #004 · Título».
 const dropName = (d) => `Drop #${String(d.number).padStart(3, '0')} · ${d.title}`;
 
+// Drops de las líneas de bundle del carrito, por código.
 async function cartDrops(db, items) {
   const codes = items.filter((i) => i.drop).map((i) => i.drop);
   if (!codes.length) return new Map();
@@ -16,11 +19,14 @@ async function cartDrops(db, items) {
   return new Map(drops.map((d) => [d.code, d]));
 }
 
+// Dice si dos líneas son la misma: la misma pieza en la misma talla, o el mismo drop.
 const sameLine = (item, target) => (target.drop
   ? item.drop === target.drop
   : !item.drop && item.slug === target.slug && (item.size ?? null) === (target.size ?? null));
+// Nombre de la pieza con su talla, si tiene.
 const withSize = (name, size) => (size ? `${name} · Talla ${size}` : name);
 
+// Unidades de una pieza que ya hay en el carrito, sueltas y dentro de los bundles.
 function unitsInCart(items, drops, productSlug, size = null) {
   return items.reduce((n, i) => {
     if (i.slug === productSlug && (i.size ?? null) === size) return n + i.qty;
@@ -29,6 +35,7 @@ function unitsInCart(items, drops, productSlug, size = null) {
   }, 0);
 }
 
+// Resume el carrito con nombres y precios vigentes; los drops cerrados quedan fuera del total.
 async function summarize(db, cart) {
   const { items, removed } = await pruneCart(db, cart);
   if (!items.length) return removed ? { ...EMPTY, removed } : EMPTY;
@@ -79,6 +86,7 @@ async function summarize(db, cart) {
   };
 }
 
+// Suma unidades a una línea, o la crea si no existe.
 async function addLine(carts, cartId, line, qty, now) {
   const match = line.drop ? { drop: line.drop } : { slug: line.slug, size: line.size ?? null };
   const doc = line.drop ? { drop: line.drop } : { slug: line.slug, ...(line.size ? { size: line.size } : {}) };
@@ -101,11 +109,13 @@ async function addLine(carts, cartId, line, qty, now) {
   }
 }
 
+// Revisa los límites de unidades por línea y de líneas por carrito.
 function checkLine(items, current, qty) {
   if (current + qty > MAX_QTY_PER_ITEM) throw new HttpError(409, `Máximo ${MAX_QTY_PER_ITEM} unidades por producto.`);
   if (!current && items.length >= MAX_LINES) throw new HttpError(409, 'Tu carrito está lleno.');
 }
 
+// Añade una pieza, revisando la talla y las existencias.
 async function addProduct({ req, res, db, body, qty }) {
   const productId = slug(body.productId);
   const product = await db.collection(COLLECTIONS.products).findOne({ slug: productId, status: 'active' });
@@ -132,6 +142,7 @@ async function addProduct({ req, res, db, body, qty }) {
   return { cartId, added: { id: productId, size, name: withSize(product.name, size), qty }, drop: null };
 }
 
+// Añade el bundle de un drop abierto.
 async function addDrop({ req, res, db, body, qty }) {
   const code = typeof body.dropCode === 'string' && DROP_CODE_RE.test(body.dropCode) ? body.dropCode : null;
   if (!code) throw new HttpError(400, 'Identificador de drop inválido.');
@@ -162,6 +173,7 @@ async function addDrop({ req, res, db, body, qty }) {
   };
 }
 
+// Cambia las unidades de una línea; con 0 la quita.
 async function setLine({ req, res, db, body }) {
   const qty = body.qty;
   if (!Number.isInteger(qty) || qty < 0 || qty > MAX_QTY_PER_ITEM) throw new HttpError(400, `Las unidades van de 0 a ${MAX_QTY_PER_ITEM}.`);
@@ -194,6 +206,7 @@ async function setLine({ req, res, db, body }) {
   return cartId;
 }
 
+// GET resume el carrito, POST añade una pieza o un drop y PATCH cambia unidades.
 export default route({
   async GET(req, res) {
     res.setHeader('Cache-Control', CACHE.none);

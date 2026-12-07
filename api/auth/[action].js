@@ -1,3 +1,4 @@
+// Cuentas: registro, sesión, recuperar contraseña, logros, arcade y borrar la credencial.
 import { waitUntil } from '@vercel/functions';
 import { route, readJson, HttpError, CACHE, assertSameOrigin, clientIp, queryString } from '../../lib/http.js';
 import { getDb } from '../../lib/mongodb.js';
@@ -14,8 +15,10 @@ import { sendMail, resetCodeEmail, passwordCodeEmail, deleteCodeEmail } from '..
 import { consentOf } from '../../lib/privacy.js';
 
 const MIN = 60 * 1000;
+// Llave del límite de intentos de inicio de sesión de cada correo.
 const loginKey = (address) => `login:email:${address}`;
 
+// Envía el código de recuperación si la cuenta existe; corre después de responder.
 async function sendResetCode(db, req, address) {
   try {
     const user = await db.collection(COLLECTIONS.users).findOne({ email: address });
@@ -35,14 +38,18 @@ async function sendResetCode(db, req, address) {
   }
 }
 
+// Mensaje para cada motivo por el que un código no sirve.
 const CODE_ERRORS = {
   expired: 'Ese código venció o ya se usó. Pide uno nuevo.',
   burned: 'Demasiados intentos con ese código. Pide uno nuevo.',
 };
+// Mensaje de error de un código, con los intentos que quedan.
 const codeError = (check) => CODE_ERRORS[check.reason] ?? `Ese código no es. Te ${check.left === 1 ? 'queda 1 intento' : `quedan ${check.left} intentos`}.`;
 const DELETE_PHRASE = 'BORRAR';
 
+// Acciones POST: cada una responde en /api/auth/<acción>.
 const POST_ACTIONS = {
+  // Crea la cuenta y abre sesión; sin aceptar la política no se crea nada.
   async register({ req, res, body, db }) {
     await limit(db, `register:${clientIp(req)}`, { max: 10, windowMs: 60 * MIN });
     const name = text(body.name, { field: 'nombre', min: 2, max: 60 });
@@ -71,6 +78,7 @@ const POST_ACTIONS = {
     res.status(201).json({ user: toPublicUser(user) });
   },
 
+  // Abre sesión; el error es el mismo si falla el correo o la contraseña.
   async login({ req, res, body, db }) {
     const address = email(body.email);
     const pass = typeof body.password === 'string' ? body.password : '';
@@ -91,11 +99,13 @@ const POST_ACTIONS = {
     res.status(200).json({ user: toPublicUser(user) });
   },
 
+  // Cierra la sesión actual.
   async logout({ req, res, db }) {
     await endSession(db, req, res);
     res.status(200).json({ ok: true });
   },
 
+  // Manda un código de 6 dígitos al correo; responde lo mismo exista o no la cuenta.
   async forgot({ req, res, body, db }) {
     const address = email(body.email);
     await limit(db, `forgot:ip:${clientIp(req)}`, { max: 10, windowMs: 60 * MIN });
@@ -107,6 +117,7 @@ const POST_ACTIONS = {
     res.status(200).json({ ok: true });
   },
 
+  // Con el código del correo cambia la contraseña, cierra todas las sesiones y abre una nueva.
   async reset({ req, res, body, db }) {
     await limit(db, `reset:ip:${clientIp(req)}`, { max: 20, windowMs: 60 * MIN });
     const pass = password(body.password);
@@ -143,6 +154,7 @@ const POST_ACTIONS = {
     res.status(200).json({ user: toPublicUser(user) });
   },
 
+  // Cambia la contraseña con sesión; cierra las demás sesiones y deja abierta esta.
   async password({ req, res, body, db }) {
     const { user, sessionId } = await requireUser(db, req);
     if (body.step === 'code') {
@@ -191,6 +203,7 @@ const POST_ACTIONS = {
     res.status(200).json({ ok: true });
   },
 
+  // Suma a la credencial los logros desbloqueados en el navegador.
   async achievements({ req, res, body, db }) {
     const { user } = await requireUser(db, req);
     await limit(db, `achievements:${user._id}`, { max: 60, windowMs: 15 * MIN });
@@ -203,6 +216,7 @@ const POST_ACTIONS = {
     res.status(200).json({ user: toPublicUser(result.user), unlocked: result.unlocked });
   },
 
+  // Suma al registro de la credencial las piezas vistas en el visor.
   async seen({ req, res, body, db }) {
     const { user } = await requireUser(db, req);
     await limit(db, `seen:${user._id}`, { max: 120, windowMs: 15 * MIN });
@@ -213,6 +227,7 @@ const POST_ACTIONS = {
     res.status(200).json({ user: toPublicUser(result.user), unlocked: result.unlocked });
   },
 
+  // Arcade: gasta la moneda del día al empezar y guarda el puntaje y el XP al terminar.
   async arcade({ req, res, body, db }) {
     const { user } = await requireUser(db, req);
     await limit(db, `arcade:${user._id}`, { max: user.role === 'admin' ? 120 : 20, windowMs: 15 * MIN });
@@ -232,6 +247,7 @@ const POST_ACTIONS = {
     throw new HttpError(400, 'Paso del arcade desconocido.');
   },
 
+  // Borra la credencial en tres pasos: contraseña, código del correo y confirmación final.
   async delete({ req, res, body, db }) {
     const { user } = await requireUser(db, req);
     await limit(db, `delete:${user._id}`, { max: 12, windowMs: 60 * MIN });
@@ -267,6 +283,7 @@ const POST_ACTIONS = {
     res.status(200).json({ ok: true });
   },
 
+  // Edita el nombre, el apodo y el color del avatar.
   async profile({ req, res, body, db }) {
     const { user } = await requireUser(db, req);
     await limit(db, `profile:${user._id}`, { max: 30, windowMs: 15 * MIN });
@@ -290,6 +307,7 @@ const POST_ACTIONS = {
 };
 
 export default route({
+  // GET /api/auth/me: el usuario con sesión, o null.
   async GET(req, res) {
     res.setHeader('Cache-Control', CACHE.none);
     if (queryString(req, 'action') !== 'me') throw new HttpError(404, 'Acción desconocida.');
@@ -298,6 +316,7 @@ export default route({
     res.status(200).json({ user: auth ? toPublicUser(auth.user) : null });
   },
 
+  // POST ejecuta la acción de la URL.
   async POST(req, res) {
     res.setHeader('Cache-Control', CACHE.none);
     const name = queryString(req, 'action');

@@ -1,3 +1,4 @@
+// Fotos de las piezas: al subirlas las encuadra y comprime; al mostrarlas recorta el margen sobrante.
 (() => {
   'use strict';
 
@@ -9,13 +10,17 @@
   const BG_TOLERANCE = 30;
   const BG_SHARE = 0.9;
   const MIN_HITS = 2;
+  // Peso máximo de la foto final.
   const MAX_BYTES = 2.4 * 1024 * 1024;
   const VIEW_SIDE = 1600;
   const VIEW_SLACK = 0.01;
 
+  // Convierte el lienzo a una imagen con el formato y la calidad pedidos.
   const encode = (canvas, type, quality) => new Promise((resolve) => { canvas.toBlob(resolve, type, quality); });
+  // Diferencia entre dos colores, por canal.
   const distance = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]));
 
+  // Crea un lienzo del tamaño pedido.
   function canvasOf(w, h) {
     const canvas = document.createElement('canvas');
     canvas.width = w;
@@ -23,6 +28,7 @@
     return canvas;
   }
 
+  // Color de fondo de una foto: el que domina en el borde, o null si el borde es variado.
   function flatBackground(data, w, h) {
     const ring = [];
     const push = (x, y) => { const i = (y * w + x) * 4; ring.push([data[i], data[i + 1], data[i + 2]]); };
@@ -35,6 +41,7 @@
     return near / ring.length >= BG_SHARE ? median : null;
   }
 
+  // Caja que encierra la pieza: filas y columnas con suficientes píxeles que no son fondo.
   function contentBox(w, h, isPiece) {
     const rows = new Uint32Array(h);
     const cols = new Uint32Array(w);
@@ -51,6 +58,7 @@
     return { x: left, y: top, w: last(cols) - left + 1, h: last(rows) - top + 1 };
   }
 
+  // Mide la foto: qué tipo es, si es un recorte y dónde está la pieza.
   function measure(bitmap) {
     const k = Math.min(1, PROBE / Math.max(bitmap.width, bitmap.height));
     const w = Math.max(1, Math.round(bitmap.width * k));
@@ -86,6 +94,7 @@
     return { mode, cutout, background, crop: { x: sx, y: sy, w: ex - sx, h: ey - sy } };
   }
 
+  // Lienzo final: la pieza centrada, con el mismo aire en los cuatro lados.
   function frame(bitmap, { mode, background, crop }, { air: wanted = AIR, side = SIDE } = {}) {
     const air = mode === 'escena' ? 0 : wanted;
     const scale = Math.min(1, (side * (1 - 2 * air)) / Math.max(crop.w, crop.h));
@@ -104,6 +113,7 @@
     return canvas;
   }
 
+  // Prepara una foto para subirla: la encuadra y la comprime hasta que pese menos del máximo.
   async function prepare(file) {
     let bitmap;
     try {
@@ -128,7 +138,9 @@
     return { blob, cutout, width: canvas.width, height: canvas.height, mode: shape.mode, crop: shape.crop };
   }
 
+  // Fotos ya recortadas para mostrar, guardadas por URL.
   const views = new Map();
+  // Recorta la foto al contorno de la pieza, sin margen ni fondo liso.
   async function trim(url) {
     const res = await fetch(url);
     if (!res.ok) return url;
@@ -147,6 +159,7 @@
       bitmap.close?.();
     }
   }
+  // Devuelve la versión recortada de una foto, calculándola una sola vez.
   function trimmed(url) {
     if (!url) return Promise.resolve(url);
     if (!views.has(url)) views.set(url, trim(url).catch(() => url));
