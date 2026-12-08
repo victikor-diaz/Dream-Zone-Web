@@ -5,14 +5,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/victikor-diaz/Dream-Zone-Web/search?l=javascript"><img src="https://img.shields.io/github/languages/top/victikor-diaz/Dream-Zone-Web?style=flat-square&labelColor=000000&color=2B6CB4" alt="Lenguaje principal"></a>
-  <a href="https://nodejs.org"><img src="https://img.shields.io/badge/Node.js-24-2B6CB4?style=flat-square&labelColor=000000&logo=nodedotjs&logoColor=5FA04E" alt="Node.js 24"></a>
-  <a href="https://www.mongodb.com/atlas"><img src="https://img.shields.io/badge/MongoDB-Atlas-2B6CB4?style=flat-square&labelColor=000000&logo=mongodb&logoColor=47A248" alt="MongoDB Atlas"></a>
-  <a href="https://vercel.com/docs/functions"><img src="https://img.shields.io/badge/Vercel-Functions-2B6CB4?style=flat-square&labelColor=000000&logo=vercel&logoColor=EDEDEB" alt="Vercel Functions"></a>
-  <a href="package.json"><img src="https://img.shields.io/github/package-json/v/victikor-diaz/Dream-Zone-Web?style=flat-square&labelColor=000000&color=2B6CB4&label=versi%C3%B3n" alt="Versión"></a>
-  <a href="https://github.com/victikor-diaz/Dream-Zone-Web/actions/workflows/revision.yml"><img src="https://img.shields.io/github/actions/workflow/status/victikor-diaz/Dream-Zone-Web/revision.yml?branch=main&style=flat-square&labelColor=000000&label=revisi%C3%B3n" alt="Estado de la revisión en GitHub Actions"></a>
-  <a href="https://dreamzonesh.com"><img src="https://img.shields.io/website?url=https%3A%2F%2Fdreamzonesh.com&style=flat-square&labelColor=000000&label=dreamzonesh.com&up_message=en%20l%C3%ADnea&up_color=2B6CB4&down_message=ca%C3%ADda" alt="Estado de dreamzonesh.com"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-todos%20los%20derechos%20reservados-2B6CB4?style=flat-square&labelColor=000000" alt="Licencia: todos los derechos reservados"></a>
+  <a href="https://github.com/victikor-diaz/Dream-Zone-Web/search?l=javascript"><img src="docs/readme/insignias/javascript.svg" height="20" alt="JavaScript sin framework"></a>
+  <a href="https://nodejs.org"><img src="docs/readme/insignias/node.svg" height="20" alt="Node.js 24"></a>
+  <a href="https://www.mongodb.com/atlas"><img src="docs/readme/insignias/mongodb.svg" height="20" alt="MongoDB Atlas"></a>
+  <a href="https://vercel.com/docs/functions"><img src="docs/readme/insignias/vercel.svg" height="20" alt="Vercel Functions"></a>
+  <a href="https://github.com/victikor-diaz/Dream-Zone-Web/actions/workflows/revision.yml"><img src="docs/readme/insignias/revision.svg" height="20" alt="Revisión en GitHub Actions"></a>
+  <a href="https://dreamzonesh.com"><img src="docs/readme/insignias/produccion.svg" height="20" alt="En producción en dreamzonesh.com"></a>
+  <a href="LICENSE"><img src="docs/readme/insignias/licencia.svg" height="20" alt="Licencia: todos los derechos reservados"></a>
 </p>
 
 Tienda en línea de Dream Zone, una tienda geek de figuras, gorros, camisas y accesorios. El catálogo funciona como un archivo: un índice de piezas y un visor donde se inspecciona cada una.
@@ -111,11 +110,11 @@ vercel.json          direcciones limpias, cron de conciliación y cabeceras
 
 Victor Díaz · [victikordiaz.dev](https://victikordiaz.dev) · [github.com/victikor-diaz](https://github.com/victikor-diaz)
 
-Además del código, Victor Díaz hizo la mayor parte de lo digital de Dream Zone: el logo, las publicaciones en redes y el diseño de esta tienda.
+Además del código, hice la mayor parte de lo digital de Dream Zone: el logo, las publicaciones en redes y el diseño de esta tienda.
 
 ## Licencia
 
-Todos los derechos reservados. El código está publicado para leerlo como muestra de trabajo; copiarlo, modificarlo o usarlo requiere permiso escrito. El nombre Dream Zone está registrado en Colombia, y el logo y la identidad visual son obra de Victor Díaz. Ni el nombre, ni el logo, ni las fotos de producto están licenciados. Ver [LICENSE](LICENSE).
+Todos los derechos reservados. El código está publicado para leerlo como muestra de trabajo; copiarlo, modificarlo o usarlo requiere permiso escrito. El nombre Dream Zone está registrado en Colombia, y el logo y la identidad visual son obra mía. Ni el nombre, ni el logo, ni las fotos de producto están licenciados. Ver [LICENSE](LICENSE).
 
 Créditos de terceros:
 
