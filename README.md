@@ -110,11 +110,11 @@ vercel.json          direcciones limpias, cron de conciliación y cabeceras
 
 Victor Díaz · [victikordiaz.dev](https://victikordiaz.dev) · [github.com/victikor-diaz](https://github.com/victikor-diaz)
 
-Además del código, Victor Díaz hizo la mayor parte de lo digital de Dream Zone: el logo, las publicaciones en redes y el diseño de esta tienda.
+Además del código, hice la mayor parte de lo digital de Dream Zone: el logo, las publicaciones en redes y el diseño de esta tienda.
 
 ## Licencia
 
-Todos los derechos reservados. El código está publicado para leerlo como muestra de trabajo; copiarlo, modificarlo o usarlo requiere permiso escrito. El nombre Dream Zone está registrado en Colombia, y el logo y la identidad visual son obra de Victor Díaz. Ni el nombre, ni el logo, ni las fotos de producto están licenciados. Ver [LICENSE](LICENSE).
+Todos los derechos reservados. El código está publicado para leerlo como muestra de trabajo; copiarlo, modificarlo o usarlo requiere permiso escrito. El nombre Dream Zone está registrado en Colombia, y el logo y la identidad visual son obra mía. Ni el nombre, ni el logo, ni las fotos de producto están licenciados. Ver [LICENSE](LICENSE).
 
 Créditos de terceros:
 
