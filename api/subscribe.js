@@ -1,7 +1,8 @@
 // Lista de aviso de drops: alta con el correo y baja con el enlace que trae cada correo.
-import { route, readJson, CACHE, queryString } from '../lib/http.js';
+import { route, readJson, CACHE, queryString, clientIp } from '../lib/http.js';
 import { getDb } from '../lib/mongodb.js';
 import { email } from '../lib/validate.js';
+import { limit } from '../lib/rate-limit.js';
 import { COLLECTIONS } from '../lib/catalog.js';
 import { newSubscriberToken } from '../lib/newsletter.js';
 import { consentOf } from '../lib/privacy.js';
@@ -42,6 +43,8 @@ export default route({
     const address = email(body.email);
     const consent = consentOf(body.consent);
     const db = await getDb();
+    // Máximo 5 altas por hora desde la misma conexión, para que nadie llene la lista con correos ajenos.
+    await limit(db, `subscribe:${clientIp(req)}`, { max: 5, windowMs: 60 * 60 * 1000 });
     try {
       await db.collection(COLLECTIONS.subscribers).insertOne({
         email: address,
