@@ -15,7 +15,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-todos%20los%20derechos%20reservados-2B6CB4?style=flat-square&labelColor=000000" alt="Licencia: todos los derechos reservados"></a>
 </p>
 
-Tienda en línea de Dream Zone, una tienda geek de figuras, gorros, camisas y accesorios que es un proyecto personal de Victor Díaz y un amigo. El catálogo funciona como un archivo: un índice de piezas y un visor donde se inspecciona cada una.
+Tienda en línea de Dream Zone, una tienda geek de figuras, gorros, camisas y accesorios. El catálogo funciona como un archivo: un índice de piezas y un visor donde se inspecciona cada una.
 
 Está hecha en HTML, CSS y JavaScript sin framework, con una API en Node.js sobre Vercel Functions y los datos en MongoDB Atlas. Está en producción en [dreamzonesh.com](https://dreamzonesh.com).
 
