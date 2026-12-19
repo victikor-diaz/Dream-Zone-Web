@@ -2,12 +2,16 @@
 
 Detalle de cómo funciona la tienda por dentro. La presentación del proyecto está en el [README](../README.md).
 
-Frontend estático (HTML/CSS/JS sin framework) + API en **Node.js** como **Vercel Functions** + **MongoDB** (Atlas).
+Frontend estático (HTML/CSS/TypeScript sin framework) + API en **Node.js** como **Vercel Functions** + **MongoDB** (Atlas). Todo el código es TypeScript en modo estricto:
+
+- **Navegador:** cada `src/<página>.ts` se compila con esbuild a `public/js/<página>.js` (`scripts/build.ts`). Esa carpeta es generada y no va en git, salvo `vendor/`.
+- **Servidor y scripts:** Node 24 ejecuta los `.ts` directamente porque solo llevan tipos que se pueden borrar; en Vercel los compila su constructor de funciones.
+- **Contrato de la API:** `lib/types.ts` define cada respuesta una sola vez y lo usan los dos lados; si la API cambia un campo, `npm run check` señala la página que lo usa.
 
 En vivo: **https://dreamzonesh.com**
 
 Diseño: **"Archivo de reliquias"**. Visor fijo a la izquierda y un índice editorial de piezas a la derecha (en móvil el visor es una hoja a pantalla completa). Usa dos fuentes pixeladas, autoalojadas en `public/assets/fonts/`, en negro puro:
-- **Titulares:** la serif [Pixolde](https://www.dafont.com/pixolde.font) de jeti (CC BY 4.0, con el crédito en el pie). Sus tamaños caen en múltiplos de 8 px.
+- **Titulares:** la serif [Pixolde](https://www.dafont.com/pixolde.font) de jeti (CC BY 4.0, con el crédito al final de la página de privacidad). Sus tamaños caen en múltiplos de 8 px.
 - **Cuerpo:** la monoespaciada [Departure Mono](https://departuremono.com) de Helena Zhang (SIL OFL 1.1, con la licencia junto al archivo). Usa 11 px para etiquetas, 16,5 px para el cuerpo y 22 o 33 px para lo grande, que son los pasos de su grilla.
 
 Con esos tamaños los píxeles se ven nítidos. Las palabras clave de los titulares (como «sueños») van rellenas con el degradado del logo, que corre sin parar como en la credencial Mítica.
@@ -15,42 +19,52 @@ Con esos tamaños los píxeles se ven nítidos. Las palabras clave de los titula
 **Color:** cada zona es una etiqueta de archivo de color (`--tone`). Las zonas las define la curaduría (nombre, color y orden; se pueden añadir y quitar) y la tienda genera las reglas `[data-zone="…"]` con sus colores. Ese color tiñe la pestaña y el relleno de su fila, el halo del visor, el eco de la pieza y el botón de compra. La curaduría puede darle a cada pieza un color propio. La rareza usa los colores clásicos del botín: común gris, poco común verde, rara azul, épica morada y legendaria naranja.
 
 ```
+src/                 → TypeScript del navegador, un archivo por página
+  main.ts            → tienda: visor, índice, carrito, formularios, capa geek
+  cuenta.ts          → formularios de cuenta y la credencial holográfica
+  pago.ts            → pago: resumen del carrito, entrega, paso a Wompi y el resultado al volver
+  privacidad.ts      → índice de la política de datos
+  progress.ts        → logros y niveles (tienda + credencial): guardado, sincronización y notificaciones
+  photo.ts           → fotos de las piezas: las encuadra y comprime al subirlas
+  admin.ts           → curaduría · Piezas: editor, subida de fotos y vista previa en vivo
+  admin-modules.ts   → curaduría · navegación y módulos Página, Drops, Pedidos, Buzón y Equipo
+  globals.d.ts       → lo que las páginas comparten en window
 public/              → sitio estático (Vercel lo sirve desde la CDN)
   index.html         → la tienda
   cuenta.html        → credencial de jugador: entrar, registro, recuperar contraseña, perfil
   admin.html         → curaduría: editar toda la tienda (solo admins)
   css/styles.css     → tokens de diseño y estilos (tienda + cuenta)
   css/admin.css      → estilos de la curaduría
-  js/main.js         → tienda: visor, índice, carrito, formularios, capa geek
-  js/cuenta.js       → formularios de cuenta y la credencial holográfica
-  js/progress.js     → logros y niveles (tienda + credencial): guardado, sincronización y notificaciones
-  js/admin.js        → curaduría · Piezas: editor, subida de fotos y vista previa en vivo
-  js/admin-modules.js→ curaduría · navegación y módulos Página, Drops, Pedidos, Buzón y Equipo
-  pago.html, js/pago.js → pago: resumen del carrito, entrega, paso a Wompi y el resultado al volver
+  pago.html          → pago y resultado del pedido
+  privacidad.html    → política de tratamiento de datos y crédito de la tipografía
+  js/                → lo que compila src/ (generado, no va en git)
   js/vendor/, css/vendor/ → Leaflet 1.9.4 (BSD-2) para el plano de «Visítanos»; se carga solo al acercarse a la sección
   assets/img/        → logo (original y versión dark) + favicon
 api/                 → una función serverless por archivo (11 en total; las rutas se agrupan por recurso para no multiplicarlas)
-  auth/[action].js   → /api/auth/me · register · login · logout · forgot · reset · password · achievements · seen · profile · arcade
-  admin/[resource].js→ /api/admin/products · site · drops · orders · inbox · team (solo admins)
-  checkout/[action].js→ /api/checkout/quote · create · status · mine · conciliar · wompi (pagos)
-  site.js            → textos, zonas y colores de la página (públicos)
-  media.js           → imágenes de producto guardadas en Mongo
+  auth/[action].ts   → /api/auth/me · register · login · logout · forgot · reset · password · achievements · seen · profile · arcade
+  admin/[resource].ts→ /api/admin/products · site · drops · orders · inbox · team (solo admins)
+  checkout/[action].ts→ /api/checkout/quote · create · status · mine · conciliar · wompi (pagos)
+  site.ts            → textos, zonas y colores de la página (públicos)
+  media.ts           → imágenes de producto guardadas en Mongo
 lib/                 → código compartido (Mongo, validación, HTTP, sesiones, correo, límites)
-  site.js            → esquema del contenido editable, valores originales y validación
-  achievements.js    → logros (id, XP, rareza), niveles y sus beneficios: la fuente de verdad del XP
-  orders.js          → pedidos: cotización (precios, nivel, envío), creación y lo que pasa al aprobarse el pago
-  wompi.js           → Wompi: firma de integridad, enlace de pago, consultas y verificación de avisos
-  team.js            → invitaciones y permisos de la curaduría
+  types.ts           → contrato de la API: la forma de cada respuesta, para el servidor y el navegador
+  documents.ts       → la forma de los documentos de MongoDB
+  site.ts            → esquema del contenido editable, valores originales y validación
+  achievements.ts    → logros (id, XP, rareza), niveles y sus beneficios: la fuente de verdad del XP
+  orders.ts          → pedidos: cotización (precios, nivel, envío), creación y lo que pasa al aprobarse el pago
+  wompi.ts           → Wompi: firma de integridad, enlace de pago, consultas y verificación de avisos
+  team.ts            → invitaciones y permisos de la curaduría
   admin/             → un archivo por módulo de la curaduría
 scripts/
-  dev.js             → servidor local que imita a Vercel (rutas dinámicas incluidas, sin dependencias)
-  seed.js            → índices + datos de ejemplo
-  seed-data.js       → 15 piezas de prueba con precios en pesos y un drop
-  make-admin.js      → da o quita permisos de curaduría (crea la invitación si la cuenta no existe)
-  xp.js              → muestra o fija el XP extra de una credencial (npm run xp)
-  simular-pago.js    → aprueba, rechaza o deshace un pedido sin cobrar, para probar la lógica (npm run pago:simular)
-  probar-correo.js   → manda un correo de prueba y explica qué falla si el SMTP no funciona (npm run correo:probar -- tu@correo.com)
-  cuentas-inactivas.js → avisa y borra las credenciales sin uso en 2 años, como dice la política de datos (npm run cuentas:inactivas)
+  dev.ts             → servidor local que imita a Vercel (rutas dinámicas incluidas) y recompila src/ al guardar
+  build.ts           → compila src/ a public/js/ (npm run build)
+  seed.ts            → índices + datos de ejemplo
+  seed-data.ts       → 15 piezas de prueba con precios en pesos y un drop
+  make-admin.ts      → da o quita permisos de curaduría (crea la invitación si la cuenta no existe)
+  xp.ts              → muestra o fija el XP extra de una credencial (npm run xp)
+  simular-pago.ts    → aprueba, rechaza o deshace un pedido sin cobrar, para probar la lógica (npm run pago:simular)
+  probar-correo.ts   → manda un correo de prueba y explica qué falla si el SMTP no funciona (npm run correo:probar -- tu@correo.com)
+  cuentas-inactivas.ts → avisa y borra las credenciales sin uso en 2 años, como dice la política de datos (npm run cuentas:inactivas)
 vercel.json
 ```
 
@@ -72,14 +86,14 @@ vercel.json
 | Lv 03 · Leyenda | 2,000 | XP del arcade diario, compras (5 XP por cada $1.000) o `npm run xp`. |
 | Lv 04 · Mítico | 5,000 | Igual que Leyenda. |
 
-**Beneficios al pagar** (se acumulan; `LEVEL_PERKS` en `lib/achievements.js`, copia en `progress.js`): **Adepto** 5% en todas las piezas · **Leyenda** además 10% en todos los drops · **Mítico** además envío gratis desde $50.000 en productos. Los aplica el servidor al cotizar; la tienda los muestra bajo el precio, en los drops y en el carrito.
+**Beneficios al pagar** (se acumulan; `LEVEL_PERKS` en `lib/achievements.ts`, copia en `progress.ts`): **Adepto** 5% en todas las piezas · **Leyenda** además 10% en todos los drops · **Mítico** además envío gratis desde $50.000 en productos. Los aplica el servidor al cotizar; la tienda los muestra bajo el precio, en los drops y en el carrito.
 
-- **Fuente de verdad:** `lib/achievements.js` (ids, XP y rareza de cada logro, umbrales de nivel). `public/js/progress.js` lleva una copia y la lógica que desbloquea cada logro; si cambias uno, cambia el otro.
+- **Fuente de verdad:** `lib/achievements.ts` (ids, XP y rareza de cada logro, umbrales de nivel). `src/progress.ts` lleva una copia y la lógica que desbloquea cada logro; si cambias uno, cambia el otro.
 - **Dónde se guardan:** con sesión, en la cuenta (`users.achievements`, fecha del primer desbloqueo) y el servidor calcula XP y nivel. Sin sesión, en `localStorage`; al entrar o registrarse pasan a la credencial.
-- **Registro de vistas:** también es de la credencial (`users.seen`), así vale en cualquier dispositivo. *Primer vistazo* (1) y *Archivo completo* (todas las piezas del índice, las 48 más nuevas) los otorga el servidor a partir de ese registro (`seenAchievements` en `lib/achievements.js`). Sin sesión se lleva en el navegador y pasa a la cuenta al entrar. Una pieza queda vista tras 0,65 s en el visor; volver a elegir la misma no reinicia la cuenta.
+- **Registro de vistas:** también es de la credencial (`users.seen`), así vale en cualquier dispositivo. *Primer vistazo* (1) y *Archivo completo* (todas las piezas del índice, las 48 más nuevas) los otorga el servidor a partir de ese registro (`seenAchievements` en `lib/achievements.ts`). Sin sesión se lleva en el navegador y pasa a la cuenta al entrar. Una pieza queda vista tras 0,65 s en el visor; volver a elegir la misma no reinicia la cuenta.
 - **Dónde se ve el nivel:** el color del cuadro con la inicial en la barra (con una barrita de XP hacia el siguiente nivel), la credencial de `cuenta.html` (franja, nivel, barra de XP) y la escalera de *Niveles*, que marca el tuyo. **Mítico** usa el degradado del logo corriendo sin parar hacia la derecha, como la ola de un teclado RGB (`--flow` + animación `wave` en `styles.css`; `--wave-w` y `--wave-t` fijan el largo y la velocidad de la ola): en el cuadro (con destello y halo), en el marco, la franja y el nombre de la credencial, y en la escalera.
 - **Notificaciones:** cada logro nuevo sube una tarjeta en la esquina inferior derecha (trofeo con el color de su rareza, XP y conteo), como en Steam; al subir de nivel sale otra con el nivel nuevo y su beneficio. Se cierran solas, con un clic, y se quedan mientras el cursor está encima.
-- **Arcade:** al final de la página hay una máquina con tres juegos: **Breakout**, **Snake** y **Pac-Man**. Antes de cada moneda se elige el juego. Hay una moneda al día (hora de Bogotá) y cada partida da de 1 a 50 XP según el puntaje: Breakout 5 por cada 4 ladrillos, Snake 5 por cada 3 manzanas y Pac-Man 5 por cada 25 de los 251 puntos del laberinto (`ARCADE_GAMES` en `lib/achievements.js`). Los 50 se alcanzan limpiando los 40 ladrillos, con 30 manzanas o con el laberinto completo. Los juegos se dibujan en pixel art: una pantalla de 192 × 126 píxeles que se amplía por un entero sin suavizar (con scanlines suaves de CRT), y Pac-Man y los fantasmas son sprites de 7 × 7. Los ladrillos, las manzanas y los fantasmas usan los colores de las zonas. El sprite del logo queda solo para el código Konami. La moneda se gasta al insertarla (`POST /api/auth/arcade { step: 'start', game }`) y el XP se suma una sola vez al terminar (`{ step: 'finish', score }`), en `users.arcadeXp`. **La curaduría tiene monedas ilimitadas:** su primera partida del día suma XP y las demás son libres, sin XP. Sin credencial se juega igual, pero no suma.
+- **Arcade:** al final de la página hay una máquina con tres juegos: **Breakout**, **Snake** y **Pac-Man**. Antes de cada moneda se elige el juego. Hay una moneda al día (hora de Bogotá) y cada partida da de 1 a 50 XP según el puntaje: Breakout 5 por cada 4 ladrillos, Snake 5 por cada 3 manzanas y Pac-Man 5 por cada 25 de los 251 puntos del laberinto (`ARCADE_GAMES` en `lib/achievements.ts`). Los 50 se alcanzan limpiando los 40 ladrillos, con 30 manzanas o con el laberinto completo. Los juegos se dibujan en pixel art: una pantalla de 192 × 126 píxeles que se amplía por un entero sin suavizar (con scanlines suaves de CRT), y Pac-Man y los fantasmas son sprites de 7 × 7. Los ladrillos, las manzanas y los fantasmas usan los colores de las zonas. El sprite del logo queda solo para el código Konami. La moneda se gasta al insertarla (`POST /api/auth/arcade { step: 'start', game }`) y el XP se suma una sola vez al terminar (`{ step: 'finish', score }`), en `users.arcadeXp`. **La curaduría tiene monedas ilimitadas:** su primera partida del día suma XP y las demás son libres, sin XP. Sin credencial se juega igual, pero no suma.
 - **XP extra:** `npm run xp -- correo@ejemplo.com 5000` lo fija (se suma al de los logros); sin número muestra el XP, el nivel y los logros de la cuenta; con `0` lo quita.
 - **XP de compras:** cada pedido pagado con credencial suma 5 XP por cada $1.000 completos en productos (sin el envío), en `users.purchaseXp`.
 - **Ojo con Adepto:** los logros se desbloquean en el navegador y el servidor solo valida que el id exista, así que alguien con conocimientos técnicos podría reclamarlos por la API y llegar a Adepto (5% de descuento). Leyenda y Mítico no se pueden falsear así: piden XP de compras verificadas por Wompi o del arcade (máximo 10 al día).
@@ -101,9 +115,9 @@ Todo se valida dos veces (navegador y servidor), los enlaces solo aceptan `https
 
 **Piezas:** se puede editar todo lo de una pieza: nombre, material, zona, slug, SKU, precio, precio anterior, etiqueta, existencias (en total o **por talla**: XS a XXL), rareza, color, ilustración, lore, fotos (hasta 8, reordenables, la primera es la portada), estado (activa · borrador · archivada) y fecha de alta. También se pueden crear, duplicar y eliminar piezas.
 
-- **Fotos:** `js/photo.js` las encuadra en el navegador antes de subirlas: recorta el margen transparente de un recorte (o el fondo liso de una foto de estudio) al contorno de la pieza, le deja 5 % de aire en cada lado y la lleva a WebP ≤ 1600 px, así todas se ven del mismo tamaño en el visor, los drops y las miniaturas. Una foto con escenario no se recorta. Se guardan en la colección `media`. Se sirven con caché inmutable, así que la CDN de Vercel las entrega sin tocar Mongo. Un PNG recortado (con fondo transparente) se muestra en el visor con su silueta repetida en el color de la pieza. **En el visor** (y en la vista previa de la curaduría) cada foto se muestra recortada a su contorno en el navegador (`DZPhoto.trimmed`, una vez por foto, también para las subidas antes del encuadre) dentro de un marco cuadrado del mismo tamaño para todas las piezas, que depende solo de la pantalla, con 6 % de aire para el eco; si la ficha es más larga (pieza en un drop) es la ficha la que se desplaza. **Zoom:** «zoom +» o un clic en la foto la amplía ×2.5 dentro del visor; con ratón la lupa sigue al cursor y la rueda cambia el aumento (×1.5 a ×4), con el dedo se arrastra y se pellizca, con teclado flechas y + / −; Esc, el botón o un clic salen.
-- **Cambiar el slug** actualiza los carritos y los drops que lo usan. No se puede borrar una pieza que está en un drop activo (quítala del drop o archívala). **Borrar una pieza o un drop** lo saca también de los carritos de la gente (el aviso dice de cuántos), y cada carrito se limpia solo al leerse (`pruneCart` en `lib/cart-session.js`) de líneas de piezas o drops que ya no existen, con un aviso a quien compra. Una pieza agotada o archivada que siga en un carrito sale en rojo («agotado» / «no disponible») y no suma al total.
-- **Etiqueta «Nuevo»:** dura un mes desde la fecha de alta (`shownBadge` en `lib/catalog.js`); después la tienda muestra la pieza sin etiqueta, sin tocar lo guardado. El editor dice hasta cuándo se verá o que ya venció (cambiar la fecha de alta la vuelve a destacar).
+- **Fotos:** `src/photo.ts` las encuadra en el navegador antes de subirlas: recorta el margen transparente de un recorte (o el fondo liso de una foto de estudio) al contorno de la pieza, le deja 5 % de aire en cada lado y la lleva a WebP ≤ 1600 px, así todas se ven del mismo tamaño en el visor, los drops y las miniaturas. Una foto con escenario no se recorta. Se guardan en la colección `media`. Se sirven con caché inmutable, así que la CDN de Vercel las entrega sin tocar Mongo. Un PNG recortado (con fondo transparente) se muestra en el visor con su silueta repetida en el color de la pieza. **En el visor** (y en la vista previa de la curaduría) cada foto se muestra recortada a su contorno en el navegador (`DZPhoto.trimmed`, una vez por foto, también para las subidas antes del encuadre) dentro de un marco cuadrado del mismo tamaño para todas las piezas, que depende solo de la pantalla, con 6 % de aire para el eco; si la ficha es más larga (pieza en un drop) es la ficha la que se desplaza. **Zoom:** «zoom +» o un clic en la foto la amplía ×2.5 dentro del visor; con ratón la lupa sigue al cursor y la rueda cambia el aumento (×1.5 a ×4), con el dedo se arrastra y se pellizca, con teclado flechas y + / −; Esc, el botón o un clic salen.
+- **Cambiar el slug** actualiza los carritos y los drops que lo usan. No se puede borrar una pieza que está en un drop activo (quítala del drop o archívala). **Borrar una pieza o un drop** lo saca también de los carritos de la gente (el aviso dice de cuántos), y cada carrito se limpia solo al leerse (`pruneCart` en `lib/cart-session.ts`) de líneas de piezas o drops que ya no existen, con un aviso a quien compra. Una pieza agotada o archivada que siga en un carrito sale en rojo («agotado» / «no disponible») y no suma al total.
+- **Etiqueta «Nuevo»:** dura un mes desde la fecha de alta (`shownBadge` en `lib/catalog.ts`); después la tienda muestra la pieza sin etiqueta, sin tocar lo guardado. El editor dice hasta cuándo se verá o que ya venció (cambiar la fecha de alta la vuelve a destacar).
 - **Compra en la sala (Pedidos › «+ Compra en la sala»):** se escribe el correo de la credencial (el panel muestra a quién pertenece, su nivel y XP), el valor de la compra y una nota opcional; antes de sumar, un cuadro de confirmación repite a quién, cuánto y cuánto XP (de cuánto a cuánto) y solo «Sí, sumar» lo envía (cambiar un dato, «Corregir» o Esc lo cierran); se suma el XP como una compra en línea (5 XP por cada $1.000, `purchaseXp`) y le llega un correo de gracias con lo que sumó y su nivel. Cada compra queda en `store_sales` (quién la registró, valor, XP, si salió el gracias) con «Deshacer», que resta su XP sin bajar de 0. Una clave por formulario evita sumarla dos veces. `lib/admin/sala.js` · `/api/admin/sala`.
 - **Agotado en rojo:** etiqueta roja a trazos en el índice y el buscador (reemplaza a Nuevo/Oferta), «Agotado» en rojo en la ficha y botones de compra rojos (también «Drop agotado» y «Sin existencias»).
 - **Sin preventa:** todo se vende con existencias; con 0 unidades la pieza se muestra agotada.
@@ -136,8 +150,8 @@ El carrito lleva a `pago.html`: resumen del pedido como recibo (con el beneficio
 - **Al volver** (`pago.html?ref=…&k=…&id=…`) la página muestra el resultado con su sello: **pagado** (con el XP ganado), **en proceso** (se consulta sola cada 3 s; PSE puede tardar) o **rechazado** (no se cobra y el carrito sigue intacto). La llave `k` abre el pedido sin sesión; con sesión, cada quien ve los suyos en `cuenta.html#pedidos`.
 - **Cómo se confirma:** por el aviso de Wompi (`POST /api/checkout/wompi`: verificado con el secreto de eventos y, además, contrastado con la API de Wompi, así un aviso falso no aprueba nada) Nunca depende de que quien compra vuelva a la tienda (en el celular Wompi no siempre ofrece volver): si el aviso no llega, **Vercel Cron** llama a `/api/checkout/conciliar` cada 5 minutos y pregunta a Wompi por los pedidos sin resolver de la última semana, y también se pregunta al abrir el recibo, «Mis pedidos» o la tienda desde el navegador donde se abrió Wompi (que lleva al recibo si ya se aprobó). Toda consulta a Wompi usa la llave privada: sin ella responde 404 aunque la transacción exista. Un pedido solo se resuelve una vez, aunque lleguen el aviso y la consulta a la vez; la excepción es un **reintento**: Wompi deja volver a pagar un rechazo con la misma referencia durante 3 minutos, así que un aprobado manda sobre un rechazo, nunca al revés. Si el monto pagado no coincide con el pedido queda en *error* y no se entrega.
 - **Al aprobarse:** se descuentan las existencias (también las de cada pieza de un drop), lo comprado sale del carrito, la credencial suma su XP y, si hay SMTP, llega un correo de confirmación a quien compró y otro a **toda la curaduría** («Nuevo pedido», con lo comprado, el cliente y la entrega; cada uno sale una sola vez). Si otra compra se llevó la última unidad a la vez, el pedido se marca para revisión en Curaduría › Pedidos.
-- **Envío cotizado en vivo con Envia.com** (`lib/shipping.js`, con `ENVIA_API_KEY`): la tienda despacha todo con **Interrapidísimo**, así que al escribir la ciudad la página de pago le pide la tarifa (máximo 7 s) y la muestra con su tiempo de entrega. Para cotizar también con otras (Coordinadora, Servientrega, Mensajeros Urbanos…) basta sumarlas en `SHIPPING_CARRIERS`: el pago las lista, marca la más barata y quien compra elige. El servidor vuelve a cotizar al crear el pedido (nunca se confía en el precio del navegador) y guarda con qué transportadora se cotizó y cuánto cobra (`shippingQuote`); la curaduría lo ve en el pedido y el despacho ya trae esa distribuidora elegida. Detalles:
-  - **El municipio es obligatorio y tiene que existir:** se busca en la lista oficial del DANE (`lib/municipios.js`, 1.122 municipios generados de DIVIPOLA en datos.gov.co; el pago la muestra como desplegable, igual que el departamento, con `GET /api/checkout/places`). Vale el nombre oficial o su forma corta («Cali», «Cúcuta», «Cartagena»), sin importar tildes ni mayúsculas; en Bogotá D.C. vale cualquier localidad. Si no está, el pago muestra el aviso en rojo con hasta 3 sugerencias de un clic («medelin» → Medellín) y **no deja pagar**; el servidor también lo rechaza (409). El pedido guarda el nombre oficial y el código DANE (`delivery.cityCode`), que es el que se cotiza con Envia (+ «000»). El código postal no cambia el precio en Colombia.
+- **Envío cotizado en vivo con Envia.com** (`lib/shipping.ts`, con `ENVIA_API_KEY`): la tienda despacha todo con **Interrapidísimo**, así que al escribir la ciudad la página de pago le pide la tarifa (máximo 7 s) y la muestra con su tiempo de entrega. Para cotizar también con otras (Coordinadora, Servientrega, Mensajeros Urbanos…) basta sumarlas en `SHIPPING_CARRIERS`: el pago las lista, marca la más barata y quien compra elige. El servidor vuelve a cotizar al crear el pedido (nunca se confía en el precio del navegador) y guarda con qué transportadora se cotizó y cuánto cobra (`shippingQuote`); la curaduría lo ve en el pedido y el despacho ya trae esa distribuidora elegida. Detalles:
+  - **El municipio es obligatorio y tiene que existir:** se busca en la lista oficial del DANE (`lib/municipios.ts`, 1.122 municipios generados de DIVIPOLA en datos.gov.co; el pago la muestra como desplegable, igual que el departamento, con `GET /api/checkout/places`). Vale el nombre oficial o su forma corta («Cali», «Cúcuta», «Cartagena»), sin importar tildes ni mayúsculas; en Bogotá D.C. vale cualquier localidad. Si no está, el pago muestra el aviso en rojo con hasta 3 sugerencias de un clic («medelin» → Medellín) y **no deja pagar**; el servidor también lo rechaza (409). El pedido guarda el nombre oficial y el código DANE (`delivery.cityCode`), que es el que se cotiza con Envia (+ «000»). El código postal no cambia el precio en Colombia.
   - El precio depende del **peso de las piezas** (cada una tiene «Peso de la pieza» en Piezas › Existencias; sin él, el peso por pieza de Pago y envíos, 400 g; el empaque no se cuenta) y de la **caja**, que se elige según el peso (de 20×15×10 hasta 50×40×30 cm), porque las transportadoras cobran por volumen.
   - Las cotizaciones se guardan 6 h (`shipping_cache`, con TTL). Si Envia no responde o Interrapidísimo no llega a ese municipio, el pago no sigue y se ofrece recoger en la tienda (con envío gratis sí sigue: la tienda paga y cotiza el despacho después). Las tarifas fijas de Pago y envíos solo rigen sin `ENVIA_API_KEY` (pruebas locales).
   - El envío gratis (Mítico desde $50.000 o la promoción) sigue igual: no se elige transportadora, la tienda paga la más barata. «Recargo sobre la cotización» suma un monto fijo a lo que cobra la transportadora.
@@ -167,7 +181,7 @@ El carrito lleva a `pago.html`: resumen del pedido como recibo (con el beneficio
 | Ambientación | Cada producto tiene `lore` (campo en Mongo) que el visor muestra como texto de carta. |
 | Código Konami | ↑↑↓↓←→←→BA activa el modo arcade (scanlines + tipografía de 8 bits) y revela la entrada 0000: el logo en sprite de 32 × 32 (`assets/img/dz-sprite.png`), ampliado sin suavizar, con rareza **Mítica**: seis teclas que recorre la ola del degradado. Se queda en el visor hasta que eliges otra pieza. |
 | 404 | `public/404.html` (Vercel lo sirve solo): “tirada fallida”. Para verla en local abre cualquier ruta que no exista, como `http://localhost:3000/no-existe`. |
-| Privacidad | `public/privacidad.html`: política de tratamiento de datos, versión 1.1 (Ley 1581 de 2012 y Decreto 1074 de 2015), revisada con las observaciones del abogado (la 1.1 solo quitó la nota opcional del pedido, que ya no se pide): responsable, qué se recoge y para qué, encargados (transmisión) y responsables independientes (transferencia) con su país, plazos de conservación, derechos del artículo 8, consultas y reclamos con los plazos de la ley, autorización, menores, incidentes y cambios. Los datos del responsable se editan en Curaduría › Página › Política de privacidad (`js/privacidad.js` los trae de `/api/site`); domicilio y dirección salen de «Visítanos»; versión y fecha van con el texto. **Autorización:** registro, pago, ficha de encargo y lista de drops tienen la casilla «Leí y acepto…» (también declara mayoría de edad o permiso); sin ella el servidor responde 400, y con ella guarda `consent: { policy, at }` en el usuario, el pedido, la ficha o el suscriptor (`lib/privacy.js`, `POLICY_VERSION`: súbela si cambia el texto). Las fichas de encargo sin novedad en 6 meses se borran solas. |
+| Privacidad | `public/privacidad.html`: política de tratamiento de datos, versión 1.1 (Ley 1581 de 2012 y Decreto 1074 de 2015), revisada con las observaciones del abogado (la 1.1 solo quitó la nota opcional del pedido, que ya no se pide): responsable, qué se recoge y para qué, encargados (transmisión) y responsables independientes (transferencia) con su país, plazos de conservación, derechos del artículo 8, consultas y reclamos con los plazos de la ley, autorización, menores, incidentes y cambios. Los datos del responsable se editan en Curaduría › Página › Política de privacidad (`src/privacidad.ts` los trae de `/api/site`); domicilio y dirección salen de «Visítanos»; versión y fecha van con el texto. **Autorización:** registro, pago, ficha de encargo y lista de drops tienen la casilla «Leí y acepto…» (también declara mayoría de edad o permiso); sin ella el servidor responde 400, y con ella guarda `consent: { policy, at }` en el usuario, el pedido, la ficha o el suscriptor (`lib/privacy.ts`, `POLICY_VERSION`: súbela si cambia el texto). Las fichas de encargo sin novedad en 6 meses se borran solas. |
 
 ## Requisitos
 
@@ -181,7 +195,7 @@ El carrito lleva a `pago.html`: resumen del pedido como recibo (con el beneficio
 npm install
 cp .env.example .env      # en Windows: copy .env.example .env  → pon tu MONGODB_URI
 npm run seed              # crea índices y carga los datos de ejemplo
-npm run dev               # http://localhost:3000 (se reinicia al guardar)
+npm run dev               # http://localhost:3000 (recompila y se reinicia al guardar)
 ```
 
 `npm run seed` crea los índices e inserta solo lo que falte: **nunca pisa piezas editadas en la curaduría**.
@@ -189,6 +203,8 @@ npm run dev               # http://localhost:3000 (se reinicia al guardar)
 **también borra las piezas creadas en la curaduría**. Nunca borra cuentas, carritos, suscriptores ni pedidos especiales.
 
 Primer admin: `npm run admin -- tu@correo.com` y abre el enlace de activación que imprime (o, si ya te registraste en `/cuenta.html#registro`, el comando te da acceso directo).
+
+`npm run check` revisa los tipos y `npm run build` además compila los scripts del navegador, igual que en Vercel.
 
 Comprobar la conexión: `http://localhost:3000/api/health`.
 
@@ -247,7 +263,7 @@ Los errores siempre responden `{ "error": "mensaje" }` con el código HTTP adecu
 | `subscribers`    | lista de drops: `email`, `token` (enlace de baja) y `notifiedDrops` (drops que ya le llegaron) | `email` único; `token` único |
 | `special_orders` | solicitudes de "cazadores de reliquias" (`whatsapp`; las de antes, `email`) | `code` único |
 | `users`          | cuentas (`role`: `customer` o `admin`; sin `passwordHash` = invitación pendiente; `achievements` = { id: fecha }; `seen` = slugs vistos; `extraXp`; `arcadeXp` y `arcade` = { day, game, state, free, score, xp } de la última moneda; `purchaseXp`; `nickname`; `avatarColor`) | `email` único |
-| `settings`       | contenido editable de la página (`_id: "site"`); lo que falte se completa con los textos originales de `lib/site.js` | — |
+| `settings`       | contenido editable de la página (`_id: "site"`); lo que falte se completa con los textos originales de `lib/site.ts` | — |
 | `sessions`       | sesiones (`_id` = SHA-256 del token) | TTL sobre `expiresAt`; `userId` |
 | `password_resets`| códigos de recuperación (`kind: 'code'`, su huella e intentos) y enlaces de invitación (SHA-256, un solo uso) | TTL sobre `expiresAt`; `userId` |
 | `rate_limits`    | ventanas de intentos por IP / correo | TTL sobre `expiresAt` |
@@ -260,8 +276,8 @@ Los índices se crean con `npm run seed`, no en cada petición.
 1. **Atlas → Network Access:** Vercel no usa IPs fijas, así que permite `0.0.0.0/0` y protege
    el acceso con un usuario de base de datos con contraseña fuerte y permisos solo sobre esta base.
    (Alternativa: la integración de MongoDB Atlas del Marketplace de Vercel, que crea la variable por ti.)
-2. **Sube el proyecto a GitHub** e impórtalo en Vercel (*Add New → Project*). No necesita
-   build command: `vercel.json` ya indica `public/` como salida y `api/` se detecta solo.
+2. **Sube el proyecto a GitHub** e impórtalo en Vercel (*Add New → Project*). No hay que
+   configurar nada: `vercel.json` ya indica el comando de compilación (`npm run build`) y `public/` como salida, y `api/` se detecta solo.
 3. **Variables de entorno** (*Settings → Environment Variables*):
    - `MONGODB_URI` — la cadena de Atlas
    - `MONGODB_DB` — opcional, por defecto `dreamzone`
@@ -286,7 +302,7 @@ Con la CLI en lugar de Git: `npm i -g vercel`, `vercel link`, `vercel env add MO
 
 - La conexión a Mongo se reutiliza entre invocaciones (`globalThis`) y se registra con
   `attachDatabasePool` de `@vercel/functions` para cerrar conexiones ociosas correctamente.
-- Direcciones limpias: `cleanUrls` en `vercel.json` sirve /cuenta, /pago, /privacidad y /admin (los archivos siguen siendo `public/*.html`) y redirige con 308 las direcciones viejas con .html, conservando ?ref=… y #sección, así que los correos ya enviados siguen funcionando. Los enlaces del código ya van sin .html; los que la curaduría guardó como «cuenta.html» en el pie salen limpios (linkAttrs en main.js). `npm run dev` hace lo mismo.
+- Direcciones limpias: `cleanUrls` en `vercel.json` sirve /cuenta, /pago, /privacidad y /admin (los archivos siguen siendo `public/*.html`) y redirige con 308 las direcciones viejas con .html, conservando ?ref=… y #sección, así que los correos ya enviados siguen funcionando. Los enlaces del código ya van sin .html; los que la curaduría guardó como «cuenta.html» en el pie salen limpios (`linkAttrs` en `src/main.ts`). `npm run dev` hace lo mismo.
 - Caché: el catálogo y los drops 10 s en la CDN (`s-maxage`), así las existencias se ven al día; los textos 60 s; carrito, cuenta y formularios nunca se cachean. El CSS y el JS se revalidan en cada visita (`max-age=0, must-revalidate` en `vercel.json`; si no cambiaron, Vercel responde 304): así un deploy nunca deja una página nueva con un JS viejo. Las imágenes de `assets/` sí se guardan 1 h.
 - El carrito es anónimo: el navegador solo guarda un UUID en una cookie `HttpOnly; SameSite=Lax; Secure`.
 - Las imágenes (`/api/media`) llevan `s-maxage` de un año e `immutable`: cada subida tiene un id nuevo, así que nunca hay que invalidarlas.

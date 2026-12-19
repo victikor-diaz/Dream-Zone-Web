@@ -1,0 +1,11 @@
+{
+  // Navegador: los scripts de cada página. esbuild los compila a public/js (scripts/build.ts).
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "types": ["leaflet"]
+  },
+  "include": ["."]
+}

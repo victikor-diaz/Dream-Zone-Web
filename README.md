@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/victikor-diaz/Dream-Zone-Web/search?l=javascript"><img src="docs/readme/insignias/javascript.svg" height="20" alt="JavaScript sin framework"></a>
+  <a href="https://github.com/victikor-diaz/Dream-Zone-Web/search?l=typescript"><img src="docs/readme/insignias/typescript.svg" height="20" alt="TypeScript sin framework"></a>
   <a href="https://nodejs.org"><img src="docs/readme/insignias/node.svg" height="20" alt="Node.js 24"></a>
   <a href="https://www.mongodb.com/atlas"><img src="docs/readme/insignias/mongodb.svg" height="20" alt="MongoDB Atlas"></a>
   <a href="https://vercel.com/docs/functions"><img src="docs/readme/insignias/vercel.svg" height="20" alt="Vercel Functions"></a>
@@ -16,7 +16,7 @@
 
 Tienda en línea de Dream Zone, una tienda geek de figuras, gorros, camisas y accesorios. El catálogo funciona como un archivo: un índice de piezas y un visor donde se inspecciona cada una.
 
-Está hecha en HTML, CSS y JavaScript sin framework, con una API en Node.js sobre Vercel Functions y los datos en MongoDB Atlas. Está en producción en [dreamzonesh.com](https://dreamzonesh.com).
+Está hecha en TypeScript de punta a punta y sin framework: las páginas en HTML y CSS, la API en Node.js sobre Vercel Functions y los datos en MongoDB Atlas. Está en producción en [dreamzonesh.com](https://dreamzonesh.com).
 
 ## Demo
 
@@ -38,14 +38,15 @@ Está hecha en HTML, CSS y JavaScript sin framework, con una API en Node.js sobr
 ## Tecnologías
 
 <p>
-  <img src="https://skillicons.dev/icons?i=html,css,js,nodejs,mongodb,vercel" alt="HTML, CSS, JavaScript, Node.js, MongoDB y Vercel">
+  <img src="https://skillicons.dev/icons?i=ts,html,css,nodejs,mongodb,vercel" alt="TypeScript, HTML, CSS, Node.js, MongoDB y Vercel">
 </p>
 
 | Capa | Qué usa |
 | --- | --- |
-| Frontend | HTML, CSS y JavaScript sin framework ni paso de compilación. Leaflet para el plano de la tienda física. |
+| Lenguaje | TypeScript en modo estricto en la tienda, la API y los scripts. El navegador y la API comparten los tipos de cada respuesta. |
+| Frontend | HTML, CSS y TypeScript sin framework, compilado con esbuild. Leaflet para el plano de la tienda física. |
 | Tipografía | Pixolde y Departure Mono, autoalojadas, en los tamaños de su grilla de píxeles. |
-| Backend | Node.js 24 con módulos ES, como Vercel Functions. Solo tres dependencias: `mongodb`, `nodemailer` y `@vercel/functions`. |
+| Backend | Node.js 24 con módulos ES, como Vercel Functions. Solo tres dependencias en producción: `mongodb`, `nodemailer` y `@vercel/functions`. |
 | Datos | MongoDB Atlas: catálogo, imágenes, cuentas, carritos, pedidos y contenido editable. |
 | Servicios | Wompi para los pagos, Envia.com para cotizar envíos, SMTP para el correo, Vercel Cron y Vercel Web Analytics. |
 
@@ -71,11 +72,12 @@ La tienda funciona sin las llaves de Wompi, SMTP y Envia.com. Sin ellas, la pág
 
 | Comando | Qué hace |
 | --- | --- |
-| `npm run dev` | Servidor local que imita a Vercel; se reinicia al guardar. |
+| `npm run dev` | Servidor local que imita a Vercel; recompila y se reinicia al guardar. |
 | `npm start` | El mismo servidor, sin reinicio. |
 | `npm run seed` | Crea los índices y carga lo que falte del catálogo de ejemplo, sin pisar lo editado. |
 | `npm run seed:fresh` | Recrea las piezas y el drop de ejemplo. Borra las piezas creadas en la curaduría. |
-| `npm run check` | Revisa la sintaxis de todo el JavaScript. Es lo que corre GitHub Actions. |
+| `npm run check` | Revisa los tipos de todo el proyecto. |
+| `npm run build` | Revisa los tipos y compila los scripts del navegador. Es lo que corren GitHub Actions y Vercel. |
 | `npm run admin -- correo [--quitar]` | Da o quita acceso a la curaduría. |
 | `npm run xp -- correo [xp]` | Muestra el progreso de una credencial o fija su XP extra. |
 | `npm run pago:simular -- referencia [acción]` | Simula la respuesta de Wompi a un pedido, sin cobrar. |
@@ -86,17 +88,20 @@ La tienda funciona sin las llaves de Wompi, SMTP y Envia.com. Sin ellas, la pág
 ## Estructura
 
 ```
+src/                 TypeScript del navegador, un archivo por página
 public/              sitio estático: tienda, cuenta, pago, curaduría, privacidad y 404
   css/               estilos de la tienda y de la curaduría
-  js/                un script por página; vendor/ trae Leaflet
+  js/                lo que compila src/ (no va en git); vendor/ trae Leaflet
   assets/            fuentes, logo y sprite
 api/                 Vercel Functions, una por recurso
   auth/              cuentas, sesiones, logros y arcade
   admin/             módulos de la curaduría, solo para admins
   checkout/          cotización, pedidos, aviso de Wompi y conciliación
 lib/                 lógica compartida: Mongo, validación, pedidos, envíos y correo
+  types.ts           tipos de las respuestas de la API, para el servidor y el navegador
+  documents.ts       tipos de las colecciones de MongoDB
   admin/             un archivo por módulo de la curaduría
-scripts/             servidor local, datos de ejemplo, revisión y tareas de mantenimiento
+scripts/             servidor local, compilación, datos de ejemplo y tareas de mantenimiento
 docs/                documentación técnica e imágenes de este README
 .github/workflows/   revisión en GitHub Actions
 vercel.json          direcciones limpias, cron de conciliación y cabeceras

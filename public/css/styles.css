@@ -2007,6 +2007,7 @@ details[open] > .mine__row .mine__end::after { transform: rotate(180deg); }
 .legal__rights li::before { content: counter(right, lower-alpha) ")"; position: absolute; left: 0; color: var(--accent-text); }
 .legal__stamp { display: inline-block; margin-top: 10px; padding: 8px 12px; border: 1px dashed var(--line-2); font-size: 11px; color: var(--ink-3); }
 .legal__back { margin: 8px 0 0; padding-top: 40px; border-top: 1px solid var(--line); }
+.legal__credit { margin: 40px 0 0; font-size: 11px; }
 
 @media (max-width: 960px) {
   .legal { grid-template-columns: 1fr; }

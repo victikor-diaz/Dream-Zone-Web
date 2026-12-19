@@ -2,7 +2,7 @@
   "name": "dream-zone-web",
   "version": "0.1.0",
   "private": true,
-  "description": "Dream Zone, tienda geek en línea: frontend estático, API en Node.js como Vercel Functions y MongoDB.",
+  "description": "Dream Zone, tienda geek en línea: frontend estático en TypeScript, API en Node.js como Vercel Functions y MongoDB.",
   "license": "UNLICENSED",
   "author": "Victor Manuel Díaz Ramírez (https://victikordiaz.dev)",
   "homepage": "https://dreamzonesh.com",
@@ -15,21 +15,28 @@
     "node": "24.x"
   },
   "scripts": {
-    "dev": "node --watch --env-file-if-exists=.env scripts/dev.js",
-    "start": "node --env-file-if-exists=.env scripts/dev.js",
-    "seed": "node --env-file-if-exists=.env scripts/seed.js",
-    "seed:fresh": "node --env-file-if-exists=.env scripts/seed.js --fresh",
-    "check": "node scripts/check.js",
-    "admin": "node --env-file-if-exists=.env scripts/make-admin.js",
-    "xp": "node --env-file-if-exists=.env scripts/xp.js",
-    "pago:simular": "node --env-file-if-exists=.env scripts/simular-pago.js",
-    "correo:probar": "node --env-file-if-exists=.env scripts/probar-correo.js",
-    "pago:conciliar": "node --env-file-if-exists=.env scripts/conciliar-pagos.js",
-    "cuentas:inactivas": "node --env-file-if-exists=.env scripts/cuentas-inactivas.js"
+    "dev": "node --watch --env-file-if-exists=.env scripts/dev.ts",
+    "start": "node --env-file-if-exists=.env scripts/dev.ts",
+    "seed": "node --env-file-if-exists=.env scripts/seed.ts",
+    "seed:fresh": "node --env-file-if-exists=.env scripts/seed.ts --fresh",
+    "check": "tsc -p . && tsc -p src",
+    "build": "npm run check && node scripts/build.ts",
+    "admin": "node --env-file-if-exists=.env scripts/make-admin.ts",
+    "xp": "node --env-file-if-exists=.env scripts/xp.ts",
+    "pago:simular": "node --env-file-if-exists=.env scripts/simular-pago.ts",
+    "correo:probar": "node --env-file-if-exists=.env scripts/probar-correo.ts",
+    "pago:conciliar": "node --env-file-if-exists=.env scripts/conciliar-pagos.ts",
+    "cuentas:inactivas": "node --env-file-if-exists=.env scripts/cuentas-inactivas.ts"
   },
   "dependencies": {
     "@vercel/functions": "^3.10.1",
     "mongodb": "^7.7.0",
     "nodemailer": "10.0.11"
+  },
+  "devDependencies": {
+    "@types/leaflet": "^1.9.23",
+    "@types/node": "^24.19.5",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2"
   }
 }
