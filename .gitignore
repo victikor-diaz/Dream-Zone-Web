@@ -3,5 +3,7 @@ node_modules/
 .env*
 !.env.example
 .vercel/
+# lo que compila npm run build a partir de src/
+public/js/*.js
 npm-debug.log*
 .DS_Store

@@ -1,4 +1,4 @@
-# Instala las dependencias y revisa la sintaxis en cada push a main y en cada pull request.
+# Instala las dependencias, revisa los tipos y compila en cada push a main y en cada pull request.
 name: Revisión
 
 on:
@@ -19,4 +19,4 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run check
+      - run: npm run build

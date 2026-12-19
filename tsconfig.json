@@ -1,0 +1,29 @@
+{
+  // Servidor: API, código compartido y scripts. Node y Vercel ejecutan estos archivos; aquí solo se revisan los tipos.
+  "compilerOptions": {
+    "target": "ES2024",
+    "lib": ["ES2024"],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    // Ruta fija: Vercel compila desde una carpeta temporal y allí no encontraría los tipos.
+    "typeRoots": ["./node_modules/@types"],
+    "types": ["node"],
+
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": false,
+    "noFallthroughCasesInSwitch": true,
+    "forceConsistentCasingInFileNames": true,
+
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "rewriteRelativeImportExtensions": true,
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
+    "isolatedModules": true,
+    "skipLibCheck": true
+  },
+  "include": ["api", "lib", "scripts"]
+}
