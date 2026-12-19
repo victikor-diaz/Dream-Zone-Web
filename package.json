@@ -29,9 +29,9 @@
     "cuentas:inactivas": "node --env-file-if-exists=.env scripts/cuentas-inactivas.ts"
   },
   "dependencies": {
-    "@vercel/functions": "^3.10.1",
-    "mongodb": "^7.7.0",
-    "nodemailer": "10.0.11"
+    "@vercel/functions": "^3.13.0",
+    "mongodb": "^7.10.0",
+    "nodemailer": "10.6.6"
   },
   "devDependencies": {
     "@types/leaflet": "^1.9.23",
